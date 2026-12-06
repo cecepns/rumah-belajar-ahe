@@ -18,12 +18,11 @@ api.interceptors.response.use(
   (error) => {
     if (error.response?.status === 401) {
       const isAuthRoute = error.config?.url?.includes('/auth/login');
-      if (!isAuthRoute) {
+      const isPublicPage = ['/', '/login', '/promo', '/daftar', '/pendaftaran'].includes(window.location.pathname);
+      if (!isAuthRoute && !isPublicPage) {
         localStorage.removeItem('ahe_token');
         localStorage.removeItem('ahe_user');
-        if (window.location.pathname !== '/login') {
-          window.location.href = '/login';
-        }
+        window.location.href = '/login';
       }
     }
     return Promise.reject(error);

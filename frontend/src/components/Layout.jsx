@@ -36,6 +36,9 @@ import {
   Sparkles,
   NotebookPen,
   Clock,
+  Camera,
+  UserPlus,
+  Globe,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { formatTanggalLengkap } from '@/utils/format';
@@ -137,6 +140,15 @@ function getMenuConfig(role, menuSidebarGuru = {}) {
       ],
     },
     {
+      title: 'WEB PROMOSI & PSB',
+      collapsible: true,
+      items: [
+        { to: '/informasi/pendaftaran', label: 'Pendaftaran Siswa Baru', icon: UserPlus },
+        { to: '/informasi/foto-kegiatan', label: 'Foto Kegiatan', icon: Camera },
+        { to: '/promo', label: 'Halaman Promosi (Publik)', icon: Globe, newTab: true },
+      ],
+    },
+    {
       title: 'INFORMASI & SOP',
       collapsible: true,
       items: [
@@ -174,6 +186,7 @@ export function Layout({ children, title }) {
   const [openGroups, setOpenGroups] = useState({
     'MASTER DATA': true,
     'MANAJEMEN SISWA': true,
+    'WEB PROMOSI & PSB': true,
     KEUANGAN: true,
     SISTEM: false,
   });
@@ -282,6 +295,8 @@ export function Layout({ children, title }) {
                         <NavLink
                           key={item.to}
                           to={item.to}
+                          target={item.newTab ? '_blank' : undefined}
+                          rel={item.newTab ? 'noreferrer' : undefined}
                           end={item.to === '/ortu' || item.to === '/dashboard' || item.to === '/pengaturan'}
                           className={({ isActive }) =>
                             `flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-all ${

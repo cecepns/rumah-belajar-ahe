@@ -43,6 +43,9 @@ const BADGE_STYLES = {
   sedang_belajar: 'bg-amber-50 text-amber-700 border-amber-200',
   terjadwal: 'bg-sky-50 text-sky-700 border-sky-200',
   batal: 'bg-slate-100 text-slate-500 border-slate-200',
+  baru: 'bg-amber-50 text-amber-700 border-amber-200',
+  dihubungi: 'bg-sky-50 text-sky-700 border-sky-200',
+  diterima: 'bg-emerald-50 text-emerald-700 border-emerald-200',
 };
 
 const LABELS = {
@@ -70,6 +73,9 @@ const LABELS = {
   sedang_belajar: 'Sedang Belajar',
   terjadwal: 'Terjadwal',
   batal: 'Dibatalkan',
+  baru: 'Pendaftar Baru',
+  dihubungi: 'Sudah Dihubungi',
+  diterima: 'Diterima (Siswa)',
 };
 
 export function StatusBadge({ status, label }) {

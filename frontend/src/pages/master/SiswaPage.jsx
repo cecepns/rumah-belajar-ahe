@@ -18,13 +18,22 @@ import { formatRupiah, formatTanggal } from '@/utils/format';
 const INITIAL_FORM = {
   nama_siswa: '',
   nama_panggilan: '',
+  tempat_lahir: '',
   tanggal_lahir: '',
   jenis_kelamin: 'L',
+  sekolah_asal: '',
+  kelas_sekolah: '',
+  anak_ke: '',
   program_id: '',
   kelas_id: '',
   ortu_user_id: '',
   nama_ortu: '',
+  nama_ayah: '',
+  nama_ibu: '',
   no_hp_ortu: '',
+  pekerjaan_ortu: '',
+  pernah_les: '',
+  sumber_info: '',
   alamat: '',
   tanggal_mulai: new Date().toISOString().slice(0, 10),
   tanggal_jatuh_tempo: new Date().getDate(),
@@ -114,13 +123,22 @@ export function SiswaPage() {
     setForm({
       nama_siswa: row.nama_siswa || '',
       nama_panggilan: row.nama_panggilan || '',
+      tempat_lahir: row.tempat_lahir || '',
       tanggal_lahir: row.tanggal_lahir || '',
       jenis_kelamin: row.jenis_kelamin || 'L',
+      sekolah_asal: row.sekolah_asal || '',
+      kelas_sekolah: row.kelas_sekolah || '',
+      anak_ke: row.anak_ke || '',
       program_id: row.program_id || '',
       kelas_id: row.kelas_id || '',
       ortu_user_id: row.ortu_user_id || '',
       nama_ortu: row.nama_ortu || '',
+      nama_ayah: row.nama_ayah || '',
+      nama_ibu: row.nama_ibu || '',
       no_hp_ortu: row.no_hp_ortu || '',
+      pekerjaan_ortu: row.pekerjaan_ortu || '',
+      pernah_les: row.pernah_les || '',
+      sumber_info: row.sumber_info || '',
       alamat: row.alamat || '',
       tanggal_mulai: row.tanggal_mulai || '',
       tanggal_jatuh_tempo: row.tanggal_jatuh_tempo || 10,
@@ -337,10 +355,44 @@ export function SiswaPage() {
                 ]}
               />
             </FormField>
+            <FormField label="Tempat Lahir">
+              <input
+                type="text"
+                className={inputClass}
+                value={form.tempat_lahir}
+                onChange={(e) => setForm((f) => ({ ...f, tempat_lahir: e.target.value }))}
+              />
+            </FormField>
             <FormField label="Tanggal Lahir">
               <AppDatePicker
                 value={form.tanggal_lahir}
                 onChange={(val) => setForm((f) => ({ ...f, tanggal_lahir: val }))}
+              />
+            </FormField>
+            <FormField label="Sekolah Asal">
+              <input
+                type="text"
+                className={inputClass}
+                value={form.sekolah_asal}
+                onChange={(e) => setForm((f) => ({ ...f, sekolah_asal: e.target.value }))}
+              />
+            </FormField>
+            <FormField label="Kelas (Sekolah)">
+              <input
+                type="text"
+                placeholder="Contoh: TK B / 3 SD"
+                className={inputClass}
+                value={form.kelas_sekolah}
+                onChange={(e) => setForm((f) => ({ ...f, kelas_sekolah: e.target.value }))}
+              />
+            </FormField>
+            <FormField label="Anak ke-">
+              <input
+                type="text"
+                placeholder="Contoh: 1"
+                className={inputClass}
+                value={form.anak_ke}
+                onChange={(e) => setForm((f) => ({ ...f, anak_ke: e.target.value }))}
               />
             </FormField>
             <FormField label="Program Belajar" required>
@@ -380,13 +432,37 @@ export function SiswaPage() {
                 onChange={(val) => setForm((f) => ({ ...f, kelas_id: val }))}
               />
             </FormField>
-            <FormField label="Nama Orang Tua / Wali" required>
+            <FormField label="Nama Orang Tua / Wali (Utama)" required>
               <input
                 type="text"
                 className={inputClass}
                 value={form.nama_ortu}
                 onChange={(e) => setForm((f) => ({ ...f, nama_ortu: e.target.value }))}
                 required
+              />
+            </FormField>
+            <FormField label="Nama Ayah">
+              <input
+                type="text"
+                className={inputClass}
+                value={form.nama_ayah}
+                onChange={(e) => setForm((f) => ({ ...f, nama_ayah: e.target.value }))}
+              />
+            </FormField>
+            <FormField label="Nama Ibu">
+              <input
+                type="text"
+                className={inputClass}
+                value={form.nama_ibu}
+                onChange={(e) => setForm((f) => ({ ...f, nama_ibu: e.target.value }))}
+              />
+            </FormField>
+            <FormField label="Pekerjaan Orang Tua">
+              <input
+                type="text"
+                className={inputClass}
+                value={form.pekerjaan_ortu}
+                onChange={(e) => setForm((f) => ({ ...f, pekerjaan_ortu: e.target.value }))}
               />
             </FormField>
             <FormField label="No. HP / WhatsApp Ortu" required>

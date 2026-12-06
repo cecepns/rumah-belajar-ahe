@@ -9,6 +9,8 @@ USE `bimbel_anak_hebat`;
 
 SET FOREIGN_KEY_CHECKS = 0;
 
+DROP TABLE IF EXISTS `pendaftaran_siswa`;
+DROP TABLE IF EXISTS `foto_kegiatan`;
 DROP TABLE IF EXISTS `jadwal_pengganti`;
 DROP TABLE IF EXISTS `trial_class`;
 DROP TABLE IF EXISTS `materi_bank_soal`;
@@ -115,14 +117,23 @@ CREATE TABLE `siswa` (
   `nis` VARCHAR(40) NOT NULL UNIQUE,
   `nama_siswa` VARCHAR(120) NOT NULL,
   `nama_panggilan` VARCHAR(60) NULL,
+  `tempat_lahir` VARCHAR(100) NULL,
   `tanggal_lahir` DATE NULL,
   `jenis_kelamin` ENUM('L', 'P') NOT NULL DEFAULT 'L',
   `program_id` INT NOT NULL,
   `kelas_id` INT NULL,
   `ortu_user_id` INT NULL,
   `nama_ortu` VARCHAR(120) NOT NULL,
+  `nama_ayah` VARCHAR(120) NULL,
+  `nama_ibu` VARCHAR(120) NULL,
   `no_hp_ortu` VARCHAR(25) NOT NULL,
+  `pekerjaan_ortu` VARCHAR(120) NULL,
+  `pernah_les` ENUM('Ya', 'Tidak') NULL,
+  `sumber_info` VARCHAR(100) NULL,
   `alamat` TEXT NULL,
+  `sekolah_asal` VARCHAR(120) NULL,
+  `kelas_sekolah` VARCHAR(40) NULL,
+  `anak_ke` VARCHAR(20) NULL,
   `tanggal_mulai` DATE NOT NULL,
   `tanggal_jatuh_tempo` TINYINT NOT NULL DEFAULT 10,
   `spp_nominal` DECIMAL(12,2) NOT NULL DEFAULT 250000.00,
@@ -500,6 +511,59 @@ CREATE TABLE `jadwal_pengganti` (
   FOREIGN KEY (`guru_id`) REFERENCES `karyawan_guru`(`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 24. Tabel Foto Kegiatan (Galeri Halaman Promosi)
+CREATE TABLE `foto_kegiatan` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `judul` VARCHAR(160) NOT NULL,
+  `kategori` VARCHAR(80) NOT NULL DEFAULT 'Kegiatan Belajar',
+  `deskripsi` TEXT NULL,
+  `foto` VARCHAR(255) NOT NULL,
+  `tanggal` DATE NULL,
+  `urutan` INT NOT NULL DEFAULT 1,
+  `status_tampil` ENUM('aktif', 'arsip') NOT NULL DEFAULT 'aktif',
+  `created_by` INT NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 25. Tabel Formulir Pendaftaran Siswa Baru (Public PSB)
+CREATE TABLE `pendaftaran_siswa` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `no_pendaftaran` VARCHAR(50) NOT NULL UNIQUE,
+  `nama_siswa` VARCHAR(120) NOT NULL,
+  `nama_panggilan` VARCHAR(60) NULL,
+  `tempat_lahir` VARCHAR(100) NULL,
+  `tanggal_lahir` DATE NULL,
+  `jenis_kelamin` ENUM('L', 'P') NOT NULL DEFAULT 'L',
+  `alamat` TEXT NULL,
+  `sekolah_asal` VARCHAR(120) NULL,
+  `kelas_sekolah` VARCHAR(40) NULL,
+  `anak_ke` VARCHAR(20) NULL,
+  `nama_ayah` VARCHAR(120) NULL,
+  `nama_ibu` VARCHAR(120) NULL,
+  `no_hp_ortu` VARCHAR(25) NOT NULL,
+  `pekerjaan_ortu` VARCHAR(120) NULL,
+  `program_diikuti` TEXT NOT NULL,
+  `hari_jadwal` VARCHAR(200) NULL,
+  `tanggal_mulai` DATE NULL,
+  `paket_pembayaran` VARCHAR(60) NOT NULL DEFAULT '1 Bulan',
+  `paket_spp_id` INT NULL,
+  `pernah_les` ENUM('Ya', 'Tidak') NOT NULL DEFAULT 'Tidak',
+  `keterangan_les` VARCHAR(255) NULL,
+  `sumber_info` VARCHAR(100) NULL,
+  `setuju_tata_tertib` TINYINT(1) NOT NULL DEFAULT 1,
+  `nama_penandatangan` VARCHAR(120) NOT NULL,
+  `tanda_tangan` VARCHAR(255) NULL,
+  `tanggal_ttd` DATE NOT NULL,
+  `status` ENUM('baru', 'dihubungi', 'diterima', 'ditolak') NOT NULL DEFAULT 'baru',
+  `catatan_admin` TEXT NULL,
+  `siswa_id` INT NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY (`paket_spp_id`) REFERENCES `paket_spp`(`id`) ON DELETE SET NULL,
+  FOREIGN KEY (`siswa_id`) REFERENCES `siswa`(`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- 17. Tabel Target Bulanan
 CREATE TABLE `target_bulanan` (
   `id` INT AUTO_INCREMENT PRIMARY KEY,
@@ -702,7 +766,11 @@ INSERT INTO `pengaturan_sistem` (`kunci`, `nilai`, `deskripsi`) VALUES
 ('template_tagihan_wa', 'Assalamu’alaikum Ayah/Bunda 🙏\n\nKami ingin mengingatkan pembayaran SPP bulan {bulan} atas nama Ananda {nama_siswa}. Pembayaran SPP dilakukan setiap tanggal {tanggal_jatuh_tempo} sesuai tanggal mulai Ananda belajar di Rumah Belajar Anak Hebat.\nMohon kesediaan Bapak/Ibu untuk melakukan pembayaran sesuai jadwal, ya. 🙏\n\nNominal Tagihan: {nominal}\n\nPembayaran dapat dilakukan melalui :\n👉Transfer {bank_nama} a/n\n{bank_atas_nama}\nNo. Rek : {bank_no_rek}\n👉Pembayaran tunai di Rumah Belajar.\n\nTerima kasih atas perhatian dan kerja sama Bapak/Ibu.', 'Template pesan WhatsApp tagihan SPP jatuh tempo'),
 ('template_kuitansi_wa', 'Assalamu’alaikum Ayah/Bunda 🙏\n\nTerima kasih, pembayaran SPP Ananda {nama_siswa} telah kami terima.\n\n📄 No. Kuitansi: {no_kuitansi}\n📅 Bulan/Tahun: {bulan} {tahun}\n💰 Nominal: {nominal}\n💳 Metode: {metode}\n✅ Status: LUNAS ({tanggal_bayar})\n\nSemoga Ananda semakin semangat belajar di Rumah Belajar Anak Hebat 🌟', 'Template pesan WhatsApp kuitansi pembayaran lunas'),
 ('menu_sidebar_guru', '{"absensi":true,"jadwal":true,"monitor_harian":true,"perkembangan":true,"izin":true,"slip_gaji":true}', 'Konfigurasi menu sidebar role guru'),
-('menu_sidebar_koordinator', '{"dashboard":true,"siswa":true,"jadwal":true,"monitor_harian":true,"absensi_guru":true}', 'Konfigurasi menu sidebar koordinator');
+('menu_sidebar_koordinator', '{"dashboard":true,"siswa":true,"jadwal":true,"monitor_harian":true,"absensi_guru":true}', 'Konfigurasi menu sidebar koordinator'),
+('tagline_lembaga', 'Belajar Nyaman, Ceria, dan Terarah dari TK hingga SMA', 'Tagline utama pada halaman promosi'),
+('tentang_lembaga', 'Rumah Belajar Anak Hebat (AHE) menghadirkan pendampingan belajar dengan jumlah siswa terbatas per kelas agar setiap anak mendapat perhatian optimal. Mulai dari program Les Baca AHE, Calistung, Bimbel SD/SMP/SMA, hingga kelas khusus Bahasa Inggris dan Matematika, lengkap dengan laporan perkembangan berkala untuk orang tua.', 'Deskripsi sepintas tentang Rumah Belajar pada halaman promosi'),
+('jam_operasional', 'Senin - Sabtu, 08.00 - 17.30 WIB', 'Jam operasional bimbingan belajar'),
+('keunggulan_lembaga', 'Kelas kecil maks 5 siswa (Baca) & 8 siswa (Bimbel)|Metode AHE menyenangkan & mudah dipahami anak|Monitor belajar harian & rapor perkembangan bulanan|Pilihan paket hemat 1, 3, 6, hingga 12 bulan', 'Daftar poin keunggulan dipisahkan tanda |');
 
 INSERT INTO `hari_libur` (`tanggal`, `keterangan`) VALUES
 ('2026-12-25', 'Hari Raya Natal'),

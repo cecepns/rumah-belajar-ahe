@@ -37,6 +37,9 @@ import { MateriBankSoalPage } from '@/pages/akademik/MateriBankSoalPage';
 import { TrialClassPage } from '@/pages/akademik/TrialClassPage';
 import { AbsensiSiswaPage } from '@/pages/akademik/AbsensiSiswaPage';
 import { JadwalPenggantiPage } from '@/pages/akademik/JadwalPenggantiPage';
+import { LandingPromoPage } from '@/pages/public/LandingPromoPage';
+import { FotoKegiatanPage } from '@/pages/informasi/FotoKegiatanPage';
+import { PendaftaranSiswaPage } from '@/pages/informasi/PendaftaranSiswaPage';
 
 function getHomePath(role) {
   if (role === 'guru') return '/guru/absensi';
@@ -62,8 +65,14 @@ function ProtectedRoute({ roles, children }) {
 
 function HomeRedirect() {
   const { user, loading } = useAuth();
-  if (loading) return null;
-  if (!user) return <Navigate to="/login" replace />;
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <div className="w-8 h-8 rounded-full border-4 border-[#7C1248] border-t-transparent animate-spin" />
+      </div>
+    );
+  }
+  if (!user) return <LandingPromoPage />;
   return <Navigate to={getHomePath(user.role)} replace />;
 }
 
@@ -74,6 +83,9 @@ export default function App() {
         <Toaster position="top-right" toastOptions={{ duration: 3500 }} />
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/promo" element={<LandingPromoPage />} />
+          <Route path="/daftar" element={<LandingPromoPage />} />
+          <Route path="/pendaftaran" element={<LandingPromoPage />} />
           <Route path="/" element={<HomeRedirect />} />
 
           {/* Owner & Admin */}
@@ -102,6 +114,8 @@ export default function App() {
           <Route path="/informasi/rapat-bulanan" element={<ProtectedRoute roles={['owner', 'admin', 'guru']}><RapatBulananPage /></ProtectedRoute>} />
           <Route path="/informasi/prestasi" element={<ProtectedRoute roles={['owner', 'admin', 'guru', 'ortu']}><PrestasiPage /></ProtectedRoute>} />
           <Route path="/informasi/testimoni" element={<ProtectedRoute roles={['owner', 'admin', 'guru', 'ortu']}><TestimoniPage /></ProtectedRoute>} />
+          <Route path="/informasi/foto-kegiatan" element={<ProtectedRoute roles={['owner', 'admin']}><FotoKegiatanPage /></ProtectedRoute>} />
+          <Route path="/informasi/pendaftaran" element={<ProtectedRoute roles={['owner', 'admin']}><PendaftaranSiswaPage /></ProtectedRoute>} />
 
           <Route path="/keuangan/pembayaran" element={<ProtectedRoute roles={['owner', 'admin']}><PembayaranPage /></ProtectedRoute>} />
           <Route path="/keuangan/paket-spp" element={<ProtectedRoute roles={['owner', 'admin']}><PaketSppPage /></ProtectedRoute>} />

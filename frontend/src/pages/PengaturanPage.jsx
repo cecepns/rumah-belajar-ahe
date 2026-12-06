@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Save, MapPin, MessageCircle, Sliders, Building2 } from 'lucide-react';
+import { Save, MapPin, MessageCircle, Sliders, Building2, Copy, ExternalLink } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { Layout } from '@/components/Layout';
 import { PageHeader } from '@/components/PageHeader';
 import { FormField, inputClass } from '@/components/FormField';
@@ -216,17 +217,65 @@ export function PengaturanPage() {
           )}
 
           {tab === 'umum' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <FormField label="Nama Lembaga">
-                <input type="text" className={inputClass} value={form.nama_lembaga || ''} onChange={(e) => setForm((f) => ({ ...f, nama_lembaga: e.target.value }))} />
-              </FormField>
-              <FormField label="No. WhatsApp Lembaga">
-                <input type="text" className={inputClass} value={form.no_hp_lembaga || ''} onChange={(e) => setForm((f) => ({ ...f, no_hp_lembaga: e.target.value }))} />
-              </FormField>
-              <div className="sm:col-span-2">
+            <div className="space-y-5">
+              <div className="p-4 rounded-2xl bg-pink-50/70 border border-pink-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-extrabold text-[#7C1248] uppercase tracking-wider">Link Halaman Promosi &amp; Pendaftaran Publik</p>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    Bagikan link ini kepada calon wali murid untuk melihat profil, program, paket biaya, foto kegiatan, dan mengisi formulir pendaftaran.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await navigator.clipboard.writeText(`${window.location.origin}/promo`);
+                      toast.success('Link halaman promosi disalin!');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-pink-200 text-[#7C1248] text-xs font-bold hover:bg-pink-100/60"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    Salin Link
+                  </button>
+                  <Link
+                    to="/promo"
+                    target="_blank"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#7C1248] text-white text-xs font-bold hover:bg-[#640D39]"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Buka Halaman
+                  </Link>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <FormField label="Nama Lembaga">
+                  <input type="text" className={inputClass} value={form.nama_lembaga || ''} onChange={(e) => setForm((f) => ({ ...f, nama_lembaga: e.target.value }))} />
+                </FormField>
+                <FormField label="No. WhatsApp Lembaga">
+                  <input type="text" className={inputClass} value={form.no_hp_lembaga || ''} onChange={(e) => setForm((f) => ({ ...f, no_hp_lembaga: e.target.value }))} />
+                </FormField>
                 <FormField label="Alamat Lengkap">
                   <input type="text" className={inputClass} value={form.alamat_lembaga || ''} onChange={(e) => setForm((f) => ({ ...f, alamat_lembaga: e.target.value }))} />
                 </FormField>
+                <FormField label="Jam Operasional">
+                  <input type="text" className={inputClass} placeholder="Senin - Sabtu, 08.00 - 17.30 WIB" value={form.jam_operasional || ''} onChange={(e) => setForm((f) => ({ ...f, jam_operasional: e.target.value }))} />
+                </FormField>
+                <div className="sm:col-span-2">
+                  <FormField label="Tagline Halaman Promosi">
+                    <input type="text" className={inputClass} value={form.tagline_lembaga || ''} onChange={(e) => setForm((f) => ({ ...f, tagline_lembaga: e.target.value }))} />
+                  </FormField>
+                </div>
+                <div className="sm:col-span-2">
+                  <FormField label="Sepintas Tentang Rumah Belajar (Tampil di Halaman Promosi)">
+                    <textarea rows={3} className={inputClass} value={form.tentang_lembaga || ''} onChange={(e) => setForm((f) => ({ ...f, tentang_lembaga: e.target.value }))} />
+                  </FormField>
+                </div>
+                <div className="sm:col-span-2">
+                  <FormField label="Poin Keunggulan (Pisahkan dengan tanda |)">
+                    <textarea rows={2} className={inputClass} value={form.keunggulan_lembaga || ''} onChange={(e) => setForm((f) => ({ ...f, keunggulan_lembaga: e.target.value }))} />
+                  </FormField>
+                </div>
               </div>
             </div>
           )}

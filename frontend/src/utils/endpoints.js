@@ -133,6 +133,19 @@ export const API_ENDPOINTS = {
     DETAIL: (id) => `/trial-class/${id}`,
     STATS: '/trial-class/stats',
   },
+  PUBLIC: {
+    PROMO: '/public/promo',
+    PENDAFTARAN: '/public/pendaftaran',
+  },
+  FOTO_KEGIATAN: {
+    LIST: '/foto-kegiatan',
+    DETAIL: (id) => `/foto-kegiatan/${id}`,
+  },
+  PENDAFTARAN: {
+    LIST: '/pendaftaran',
+    DETAIL: (id) => `/pendaftaran/${id}`,
+    TERIMA: (id) => `/pendaftaran/${id}/terima`,
+  },
   USERS: {
     LIST: '/users',
     DETAIL: (id) => `/users/${id}`,

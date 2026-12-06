@@ -1,16 +1,9 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Lock, User, LogIn } from 'lucide-react';
+import { Lock, User, LogIn, Globe } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { getErrorMessage } from '@/utils/request';
-
-const DEMO_ACCOUNTS = [
-  { label: 'Owner', username: 'owner', password: 'owner123' },
-  { label: 'Admin', username: 'admin', password: 'admin' },
-  { label: 'Guru', username: 'guru1', password: 'guru123' },
-  { label: 'Orang Tua', username: 'ortu1', password: 'ortu123' },
-];
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -97,25 +90,14 @@ export function LoginPage() {
           </button>
         </form>
 
-        <div className="mt-6 pt-5 border-t border-slate-100">
-          <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider text-center mb-2.5">
-            Akun Demo Cepat
-          </p>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {DEMO_ACCOUNTS.map((acc) => (
-              <button
-                key={acc.username}
-                type="button"
-                onClick={() => {
-                  setUsername(acc.username);
-                  setPassword(acc.password);
-                }}
-                className="px-2.5 py-1.5 rounded-xl border border-slate-200 hover:border-[#7C1248]/40 hover:bg-pink-50/40 text-xs font-semibold text-slate-700 transition-colors"
-              >
-                {acc.label}
-              </button>
-            ))}
-          </div>
+        <div className="mt-6 pt-5 border-t border-slate-100 text-center">
+          <Link
+            to="/promo"
+            className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-[#7C1248] hover:text-[#640D39]"
+          >
+            <Globe className="w-3.5 h-3.5" />
+            Lihat Halaman Promosi &amp; Formulir Pendaftaran Siswa Baru
+          </Link>
         </div>
       </div>
     </div>

@@ -735,3 +735,92 @@ export function printSopDokumen(sop, settings = {}) {
 
   openPrintIframe(`SOP_${String(sop.judul || 'Dokumen').replace(/\s+/g, '_')}`, html);
 }
+
+export function printFormulirPendaftaran(reg, settings = {}) {
+  if (!reg) return;
+  const logoUrl = `${window.location.origin}/logo.jpeg`;
+  const ttdUrl = reg.tanda_tangan
+    ? String(reg.tanda_tangan).startsWith('http') || String(reg.tanda_tangan).startsWith('data:')
+      ? reg.tanda_tangan
+      : `${import.meta.env.VITE_ASSET_URL || 'https://api.kingcreativestudio.my.id/bimbel-ahe'}${reg.tanda_tangan}`
+    : '';
+  const jkLabel = reg.jenis_kelamin === 'P' ? 'Perempuan' : 'Laki-laki';
+  const ttl = [reg.tempat_lahir, reg.tanggal_lahir ? formatTanggal(reg.tanggal_lahir) : ''].filter(Boolean).join(', ') || '-';
+  const programsText = Array.isArray(reg.program_diikuti_list)
+    ? reg.program_diikuti_list.join(', ')
+    : reg.program_diikuti || '-';
+
+  const html = `
+    <div class="page">
+      ${getKopSuratHtml(settings)}
+
+      <div class="doc-header">
+        <div class="doc-title">Formulir Pendaftaran Siswa</div>
+        <div class="doc-meta">No. Pendaftaran: <strong>${escapeHtml(reg.no_pendaftaran || '-')}</strong> • Tanggal Daftar: ${escapeHtml(formatTanggal(reg.created_at || reg.tanggal_ttd))}</div>
+      </div>
+
+      <h3 class="section-title">A. Identitas Siswa</h3>
+      <table>
+        <tbody>
+          <tr><td style="width:34%;font-weight:700;background:#f8fafc;">Nama Lengkap Siswa</td><td>${escapeHtml(reg.nama_siswa)}</td></tr>
+          <tr><td style="font-weight:700;background:#f8fafc;">Nama Panggilan</td><td>${escapeHtml(reg.nama_panggilan || '-')}</td></tr>
+          <tr><td style="font-weight:700;background:#f8fafc;">Tempat, Tanggal Lahir</td><td>${escapeHtml(ttl)}</td></tr>
+          <tr><td style="font-weight:700;background:#f8fafc;">Jenis Kelamin</td><td>${escapeHtml(jkLabel)}</td></tr>
+          <tr><td style="font-weight:700;background:#f8fafc;">Alamat Lengkap</td><td>${escapeHtml(reg.alamat || '-')}</td></tr>
+          <tr><td style="font-weight:700;background:#f8fafc;">Sekolah Asal / Kelas</td><td>${escapeHtml(reg.sekolah_asal || '-')} ${reg.kelas_sekolah ? `(Kelas ${escapeHtml(reg.kelas_sekolah)})` : ''}</td></tr>
+          <tr><td style="font-weight:700;background:#f8fafc;">Anak Ke-</td><td>${escapeHtml(reg.anak_ke || '-')}</td></tr>
+        </tbody>
+      </table>
+
+      <h3 class="section-title">B. Identitas Orang Tua / Wali</h3>
+      <table>
+        <tbody>
+          <tr><td style="width:34%;font-weight:700;background:#f8fafc;">Nama Ayah</td><td>${escapeHtml(reg.nama_ayah || '-')}</td></tr>
+          <tr><td style="font-weight:700;background:#f8fafc;">Nama Ibu</td><td>${escapeHtml(reg.nama_ibu || '-')}</td></tr>
+          <tr><td style="font-weight:700;background:#f8fafc;">No. Telepon / WhatsApp</td><td>${escapeHtml(reg.no_hp_ortu || '-')}</td></tr>
+          <tr><td style="font-weight:700;background:#f8fafc;">Pekerjaan Orang Tua</td><td>${escapeHtml(reg.pekerjaan_ortu || '-')}</td></tr>
+        </tbody>
+      </table>
+
+      <h3 class="section-title">C. Program &amp; D. Paket Pembayaran</h3>
+      <table>
+        <tbody>
+          <tr><td style="width:34%;font-weight:700;background:#f8fafc;">Program yang Diikuti</td><td><strong>${escapeHtml(programsText)}</strong></td></tr>
+          <tr><td style="font-weight:700;background:#f8fafc;">Hari &amp; Jadwal Belajar</td><td>${escapeHtml(reg.hari_jadwal || '-')}</td></tr>
+          <tr><td style="font-weight:700;background:#f8fafc;">Tanggal Mulai Belajar</td><td>${escapeHtml(reg.tanggal_mulai ? formatTanggal(reg.tanggal_mulai) : '-')}</td></tr>
+          <tr><td style="font-weight:700;background:#f8fafc;">Paket Pembayaran</td><td><strong>${escapeHtml(reg.paket_pembayaran || '-')}</strong></td></tr>
+        </tbody>
+      </table>
+
+      <h3 class="section-title">E. Informasi Tambahan</h3>
+      <table>
+        <tbody>
+          <tr><td style="width:34%;font-weight:700;background:#f8fafc;">Pernah Mengikuti Les Sebelumnya?</td><td>${escapeHtml(reg.pernah_les || 'Tidak')}${reg.keterangan_les ? ` (${escapeHtml(reg.keterangan_les)})` : ''}</td></tr>
+          <tr><td style="font-weight:700;background:#f8fafc;">Mengetahui Rumah Belajar Dari</td><td>${escapeHtml(reg.sumber_info || '-')}</td></tr>
+        </tbody>
+      </table>
+
+      <div style="border:1px solid #cbd5e1;border-radius:8px;padding:12px 14px;background:#fdf2f8;margin-top:14px;font-size:11.5px;">
+        <strong>Pernyataan Orang Tua / Wali:</strong><br/>
+        Saya menyatakan bahwa data yang diberikan benar dan bersedia mengikuti ketentuan serta tata tertib belajar di Rumah Belajar Anak Hebat.
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:20px;">
+        <div style="font-size:11px;color:#64748b;">
+          <img src="${logoUrl}" alt="" style="width:36px;height:36px;border-radius:6px;vertical-align:middle;margin-right:8px;" />
+          Dokumen Pendaftaran Resmi
+        </div>
+        <div style="text-align:center;min-width:210px;">
+          <div style="font-size:11px;color:#475569;">Tanggal: ${escapeHtml(formatTanggal(reg.tanggal_ttd))}</div>
+          <div style="font-size:11px;margin-top:2px;">Orang Tua / Wali Siswa,</div>
+          <div style="height:68px;display:flex;align-items:center;justify-content:center;margin:4px 0;">
+            ${ttdUrl ? `<img src="${ttdUrl}" alt="Tanda Tangan" style="max-height:64px;max-width:180px;object-fit:contain;" />` : ''}
+          </div>
+          <div style="font-weight:700;border-top:1px solid #334155;padding-top:4px;">${escapeHtml(reg.nama_penandatangan || '-')}</div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  openPrintIframe(`Formulir_${String(reg.no_pendaftaran || reg.nama_siswa || 'Pendaftaran').replace(/\s+/g, '_')}`, html);
+}

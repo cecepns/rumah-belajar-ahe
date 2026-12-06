@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Plus, Wallet, MessageCircle, Pencil, Trash2, CheckCircle2, Download, Copy, Check, Image as ImageIcon } from 'lucide-react';
+import { Plus, Wallet, MessageCircle, Pencil, Trash2, CheckCircle2, Download, Copy, Check, Image as ImageIcon, ExternalLink } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { Layout } from '@/components/Layout';
 import { PageHeader } from '@/components/PageHeader';
 import { DataTable } from '@/components/DataTable';
@@ -384,6 +385,14 @@ export function PaketSppPage() {
                 <ImageIcon className="w-4 h-4" />
                 Download Brosur
               </button>
+              <Link
+                to="/promo"
+                target="_blank"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-pink-200 bg-pink-50 hover:bg-pink-100 text-[#7C1248] text-sm font-semibold"
+              >
+                <ExternalLink className="w-4 h-4" />
+                Halaman Promosi
+              </Link>
               <button
                 type="button"
                 onClick={() => {
