@@ -12,12 +12,15 @@ import { SignaturePad } from '@/components/SignaturePad';
 
 const PROGRAM_PILIHAN_OPTIONS = [
   'Les Baca AHE',
+  'Bimbel TK',
   'Bimbel SD',
   'Bimbel SMP',
   'Bimbel SMA',
-  'Les Bahasa Inggris',
   'Les Matematika',
+  'Les Bahasa Inggris',
 ];
+
+const FREKUENSI_OPTIONS = ['1x Seminggu', '2x Seminggu', '3x Seminggu'];
 
 const PAKET_DURASI_OPTIONS = ['1 Bulan', '3 Bulan', '6 Bulan', '12 Bulan'];
 
@@ -52,6 +55,7 @@ const createInitialForm = () => ({
   no_hp_ortu: '',
   pekerjaan_ortu: '',
   program_diikuti: [],
+  frekuensi_pertemuan: '3x Seminggu',
   hari_jadwal: '',
   tanggal_mulai: new Date().toISOString().slice(0, 10),
   paket_pembayaran: '1 Bulan',
@@ -65,19 +69,23 @@ const createInitialForm = () => ({
   tanggal_ttd: new Date().toISOString().slice(0, 10),
 });
 
-export function PublicRegistrationForm({ pakets = [], lembaga = {}, preselectedProgram = '', preselectedPaket = null }) {
+export function PublicRegistrationForm({ pakets = [], lembaga = {}, preselectedProgram = null, preselectedPaket = null }) {
   const [form, setForm] = useState(createInitialForm);
   const [submitting, setSubmitting] = useState(false);
   const [submittedResult, setSubmittedResult] = useState(null);
 
   useEffect(() => {
     if (!preselectedProgram) return;
+    const label = typeof preselectedProgram === 'string' ? preselectedProgram : preselectedProgram.label;
+    const frekuensi = typeof preselectedProgram === 'object' ? preselectedProgram.frekuensi : '';
+    const durasi = typeof preselectedProgram === 'object' ? preselectedProgram.durasi : '';
+    if (!label) return;
     setSubmittedResult(null);
     setForm((f) => ({
       ...f,
-      program_diikuti: f.program_diikuti.includes(preselectedProgram)
-        ? f.program_diikuti
-        : [...f.program_diikuti, preselectedProgram],
+      program_diikuti: f.program_diikuti.includes(label) ? f.program_diikuti : [...f.program_diikuti, label],
+      frekuensi_pertemuan: frekuensi || f.frekuensi_pertemuan,
+      paket_pembayaran: durasi && PAKET_DURASI_OPTIONS.includes(durasi) ? durasi : f.paket_pembayaran,
     }));
   }, [preselectedProgram]);
 
@@ -189,7 +197,10 @@ export function PublicRegistrationForm({ pakets = [], lembaga = {}, preselectedP
           </div>
           <div className="sm:col-span-2">
             <span className="text-slate-500">Program Dipilih:</span>
-            <p className="font-bold text-[#7C1248]">{programText}</p>
+            <p className="font-bold text-[#7C1248]">
+              {programText}
+              {submittedResult.frekuensi_pertemuan ? ` (${submittedResult.frekuensi_pertemuan})` : ''}
+            </p>
           </div>
         </div>
 
@@ -197,7 +208,7 @@ export function PublicRegistrationForm({ pakets = [], lembaga = {}, preselectedP
           <a
             href={buildWhatsAppUrl(
               waAdminPhone,
-              `Assalamu’alaikum Admin Rumah Belajar Anak Hebat 🙏\nSaya sudah mengisi Formulir Pendaftaran Siswa secara online:\n\n📄 No. Pendaftaran: *${submittedResult.no_pendaftaran}*\n👧 Nama Siswa: *${submittedResult.nama_siswa}*\n📚 Program: ${programText}\n💳 Paket: ${submittedResult.paket_pembayaran}\n\nMohon info konfirmasi jadwal belajarnya. Terima kasih 🙏`
+              `Assalamu’alaikum Admin Rumah Belajar Anak Hebat 🙏\nSaya sudah mengisi Formulir Pendaftaran Siswa secara online:\n\n📄 No. Pendaftaran: *${submittedResult.no_pendaftaran}*\n👧 Nama Siswa: *${submittedResult.nama_siswa}*\n📚 Program: ${programText}${submittedResult.frekuensi_pertemuan ? ` (${submittedResult.frekuensi_pertemuan})` : ''}\n💳 Paket: ${submittedResult.paket_pembayaran}\n\nMohon info konfirmasi jadwal belajarnya. Terima kasih 🙏`
             )}
             target="_blank"
             rel="noreferrer"
@@ -420,7 +431,28 @@ export function PublicRegistrationForm({ pakets = [], lembaga = {}, preselectedP
           </div>
         </FormField>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <FormField label="Jumlah Pertemuan / Minggu" required>
+            <div className="grid grid-cols-3 gap-2">
+              {FREKUENSI_OPTIONS.map((freq) => {
+                const active = form.frekuensi_pertemuan === freq;
+                return (
+                  <button
+                    key={freq}
+                    type="button"
+                    onClick={() => setForm((f) => ({ ...f, frekuensi_pertemuan: freq }))}
+                    className={`py-2 px-2 rounded-xl border text-xs font-bold transition-colors ${
+                      active
+                        ? 'bg-[#7C1248] text-white border-[#7C1248]'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-pink-50'
+                    }`}
+                  >
+                    {freq.replace(' Seminggu', '/mgg')}
+                  </button>
+                );
+              })}
+            </div>
+          </FormField>
           <FormField label="Hari dan Jadwal Belajar">
             <input
               type="text"

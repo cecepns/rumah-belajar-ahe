@@ -270,7 +270,10 @@ export function PendaftaranSiswaPage() {
         return (
           <div>
             <p className="font-semibold text-slate-800 text-xs">{list.filter(Boolean).join(', ')}</p>
-            <p className="text-xs text-[#7C1248] font-bold mt-0.5">Paket {r.paket_pembayaran}</p>
+            <p className="text-xs text-[#7C1248] font-bold mt-0.5">
+              Paket {r.paket_pembayaran}
+              {r.frekuensi_pertemuan ? ` • ${r.frekuensi_pertemuan}` : ''}
+            </p>
             {r.hari_jadwal && <p className="text-[11px] text-slate-500">{r.hari_jadwal}</p>}
           </div>
         );
@@ -499,6 +502,9 @@ export function PendaftaranSiswaPage() {
                     ? detailRow.program_diikuti_list.join(', ')
                     : detailRow.program_diikuti}
                 </p>
+                {detailRow.frekuensi_pertemuan && (
+                  <p className="text-[11px] font-semibold text-[#7C1248] mt-0.5">{detailRow.frekuensi_pertemuan}</p>
+                )}
               </div>
               <div>
                 <p className="text-slate-500">Hari &amp; Jadwal / Mulai</p>

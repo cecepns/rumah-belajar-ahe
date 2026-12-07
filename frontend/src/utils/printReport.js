@@ -785,7 +785,7 @@ export function printFormulirPendaftaran(reg, settings = {}) {
       <h3 class="section-title">C. Program &amp; D. Paket Pembayaran</h3>
       <table>
         <tbody>
-          <tr><td style="width:34%;font-weight:700;background:#f8fafc;">Program yang Diikuti</td><td><strong>${escapeHtml(programsText)}</strong></td></tr>
+          <tr><td style="width:34%;font-weight:700;background:#f8fafc;">Program yang Diikuti</td><td><strong>${escapeHtml(programsText)}</strong>${reg.frekuensi_pertemuan ? ` (${escapeHtml(reg.frekuensi_pertemuan)})` : ''}</td></tr>
           <tr><td style="font-weight:700;background:#f8fafc;">Hari &amp; Jadwal Belajar</td><td>${escapeHtml(reg.hari_jadwal || '-')}</td></tr>
           <tr><td style="font-weight:700;background:#f8fafc;">Tanggal Mulai Belajar</td><td>${escapeHtml(reg.tanggal_mulai ? formatTanggal(reg.tanggal_mulai) : '-')}</td></tr>
           <tr><td style="font-weight:700;background:#f8fafc;">Paket Pembayaran</td><td><strong>${escapeHtml(reg.paket_pembayaran || '-')}</strong></td></tr>

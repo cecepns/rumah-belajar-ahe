@@ -77,6 +77,7 @@ function ensureSchemaUpToDate() {
     try {
       await ensureColumnsExist('program', [
         { name: 'jenjang', definition: "`jenjang` VARCHAR(50) NOT NULL DEFAULT 'TK-SD' AFTER `kategori`" },
+        { name: 'skema_harga', definition: '`skema_harga` LONGTEXT NULL AFTER `biaya_spp`' },
       ]);
 
       await ensureColumnsExist('paket_spp', [
@@ -272,6 +273,7 @@ function ensureSchemaUpToDate() {
           \`no_hp_ortu\` VARCHAR(25) NOT NULL,
           \`pekerjaan_ortu\` VARCHAR(120) NULL,
           \`program_diikuti\` TEXT NOT NULL,
+          \`frekuensi_pertemuan\` VARCHAR(40) NULL,
           \`hari_jadwal\` VARCHAR(200) NULL,
           \`tanggal_mulai\` DATE NULL,
           \`paket_pembayaran\` VARCHAR(60) NOT NULL DEFAULT '1 Bulan',
@@ -300,6 +302,10 @@ function ensureSchemaUpToDate() {
          ('jam_operasional', 'Senin - Sabtu, 08.00 - 17.30 WIB', 'Jam operasional bimbingan belajar'),
          ('keunggulan_lembaga', 'Kelas kecil maks 5 siswa (Baca) & 8 siswa (Bimbel)|Metode AHE menyenangkan & mudah dipahami anak|Monitor belajar harian & rapor perkembangan bulanan|Pilihan paket hemat 1, 3, 6, hingga 12 bulan', 'Daftar poin keunggulan dipisahkan tanda |')`
       );
+
+      await ensureColumnsExist('pendaftaran_siswa', [
+        { name: 'frekuensi_pertemuan', definition: '`frekuensi_pertemuan` VARCHAR(40) NULL AFTER `program_diikuti`' },
+      ]);
     } catch (err) {
       console.error('[Auto-Migration Warning]', err.message);
     }
@@ -1177,6 +1183,31 @@ app.get(
   })
 );
 
+function normalizeSkemaHarga(raw) {
+  let list = [];
+  if (Array.isArray(raw)) {
+    list = raw;
+  } else if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) list = parsed;
+    } catch {
+      return null;
+    }
+  }
+  const cleaned = list
+    .map((it) => ({
+      pertemuan: Math.min(7, Math.max(1, Number(it?.pertemuan) || 1)),
+      aktif: Boolean(it?.aktif),
+      bulan_1: Math.max(0, Number(it?.bulan_1) || 0),
+      bulan_3: Math.max(0, Number(it?.bulan_3) || 0),
+      bulan_6: Math.max(0, Number(it?.bulan_6) || 0),
+      bulan_12: Math.max(0, Number(it?.bulan_12) || 0),
+    }))
+    .filter((it) => it.aktif || it.bulan_1 > 0 || it.bulan_3 > 0 || it.bulan_6 > 0 || it.bulan_12 > 0);
+  return cleaned.length > 0 ? JSON.stringify(cleaned) : null;
+}
+
 app.post(
   '/api/program',
   authMiddleware,
@@ -1189,16 +1220,18 @@ app.post(
     const kapasitas_default = Number(req.body.kapasitas_default) || (kategori === 'baca' ? 5 : 8);
     const biaya_daftar = Number(req.body.biaya_daftar) || 0;
     const biaya_spp = Number(req.body.biaya_spp) || 0;
-    const deskripsi = sanitizeStr(req.body.deskripsi, 300);
+    const skema_harga = normalizeSkemaHarga(req.body.skema_harga);
+    const deskripsi = sanitizeStr(req.body.deskripsi, 1000);
+    const status = req.body.status === 'nonaktif' ? 'nonaktif' : 'aktif';
 
     if (!kode || !nama_program) {
       return res.status(400).json({ success: false, message: 'Kode dan nama program wajib diisi' });
     }
 
     const [result] = await pool.query(
-      `INSERT INTO program (kode, nama_program, kategori, jenjang, kapasitas_default, biaya_daftar, biaya_spp, deskripsi, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'aktif')`,
-      [kode, nama_program, kategori, jenjang, kapasitas_default, biaya_daftar, biaya_spp, deskripsi || null]
+      `INSERT INTO program (kode, nama_program, kategori, jenjang, kapasitas_default, biaya_daftar, biaya_spp, skema_harga, deskripsi, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [kode, nama_program, kategori, jenjang, kapasitas_default, biaya_daftar, biaya_spp, skema_harga, deskripsi || null, status]
     );
     res.status(201).json({ success: true, message: 'Program berhasil ditambahkan', data: { id: result.insertId } });
   })
@@ -1217,13 +1250,14 @@ app.put(
     const kapasitas_default = Number(req.body.kapasitas_default) || (kategori === 'baca' ? 5 : 8);
     const biaya_daftar = Number(req.body.biaya_daftar) || 0;
     const biaya_spp = Number(req.body.biaya_spp) || 0;
-    const deskripsi = sanitizeStr(req.body.deskripsi, 300);
+    const skema_harga = normalizeSkemaHarga(req.body.skema_harga);
+    const deskripsi = sanitizeStr(req.body.deskripsi, 1000);
     const status = req.body.status === 'nonaktif' ? 'nonaktif' : 'aktif';
 
     await pool.query(
-      `UPDATE program SET kode = ?, nama_program = ?, kategori = ?, jenjang = ?, kapasitas_default = ?, biaya_daftar = ?, biaya_spp = ?, deskripsi = ?, status = ?
+      `UPDATE program SET kode = ?, nama_program = ?, kategori = ?, jenjang = ?, kapasitas_default = ?, biaya_daftar = ?, biaya_spp = ?, skema_harga = ?, deskripsi = ?, status = ?
        WHERE id = ?`,
-      [kode, nama_program, kategori, jenjang, kapasitas_default, biaya_daftar, biaya_spp, deskripsi || null, status, id]
+      [kode, nama_program, kategori, jenjang, kapasitas_default, biaya_daftar, biaya_spp, skema_harga, deskripsi || null, status, id]
     );
     res.json({ success: true, message: 'Program berhasil diperbarui' });
   })
@@ -5333,7 +5367,7 @@ app.get(
   asyncHandler(async (_req, res) => {
     const settings = await getSettingsMap();
     const [programs] = await pool.query(
-      `SELECT id, kode, nama_program, kategori, jenjang, kapasitas_default, biaya_daftar, biaya_spp, deskripsi
+      `SELECT id, kode, nama_program, kategori, jenjang, kapasitas_default, biaya_daftar, biaya_spp, skema_harga, deskripsi
        FROM program
        WHERE status = 'aktif'
        ORDER BY id ASC`
@@ -5405,6 +5439,7 @@ app.post(
     const pekerjaan_ortu = sanitizeStr(req.body.pekerjaan_ortu, 120);
 
     const programList = parseProgramList(req.body.program_diikuti);
+    const frekuensi_pertemuan = sanitizeStr(req.body.frekuensi_pertemuan, 40);
     const hari_jadwal = sanitizeStr(req.body.hari_jadwal, 200);
     const tanggal_mulai = req.body.tanggal_mulai || null;
     const paket_pembayaran = sanitizeStr(req.body.paket_pembayaran, 60) || '1 Bulan';
@@ -5452,9 +5487,9 @@ app.post(
     const [result] = await pool.query(
       `INSERT INTO pendaftaran_siswa
        (no_pendaftaran, nama_siswa, nama_panggilan, tempat_lahir, tanggal_lahir, jenis_kelamin, alamat, sekolah_asal, kelas_sekolah, anak_ke,
-        nama_ayah, nama_ibu, no_hp_ortu, pekerjaan_ortu, program_diikuti, hari_jadwal, tanggal_mulai, paket_pembayaran, paket_spp_id,
+        nama_ayah, nama_ibu, no_hp_ortu, pekerjaan_ortu, program_diikuti, frekuensi_pertemuan, hari_jadwal, tanggal_mulai, paket_pembayaran, paket_spp_id,
         pernah_les, keterangan_les, sumber_info, setuju_tata_tertib, nama_penandatangan, tanda_tangan, tanggal_ttd, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'baru')`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'baru')`,
       [
         no_pendaftaran,
         nama_siswa,
@@ -5471,6 +5506,7 @@ app.post(
         no_hp_ortu,
         pekerjaan_ortu || null,
         JSON.stringify(programList),
+        frekuensi_pertemuan || null,
         hari_jadwal || null,
         tanggal_mulai,
         paket_pembayaran,
@@ -5493,6 +5529,7 @@ app.post(
         no_pendaftaran,
         nama_siswa,
         program_diikuti: programList,
+        frekuensi_pertemuan,
         paket_pembayaran,
         tanggal_mulai,
         nama_penandatangan,

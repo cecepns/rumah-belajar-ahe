@@ -14,7 +14,6 @@ import {
   Quote,
   Sparkles,
   Star,
-  Users,
   X,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
@@ -23,6 +22,7 @@ import { requestGet } from '@/utils/request';
 import { buildWhatsAppUrl, formatRupiah, formatTanggal, getAssetUrl } from '@/utils/format';
 import { getPaketTheme } from '@/utils/paketFlyerImage';
 import { PublicRegistrationForm } from '@/components/PublicRegistrationForm';
+import { ProgramPromoCard } from '@/components/ProgramPromoCard';
 
 function parsePlan(str) {
   try {
@@ -39,7 +39,8 @@ function mapProgramToFormOption(program) {
   if (name.includes('matematika') && !name.includes('bimbel sd')) return 'Les Matematika';
   if (name.includes('sma')) return 'Bimbel SMA';
   if (name.includes('smp')) return 'Bimbel SMP';
-  if (name.includes('bimbel sd') || name.includes('sd (matematika')) return 'Bimbel SD';
+  if (name.includes('bimbel sd') || name.includes('sd (matematika') || program?.jenjang === 'SD') return 'Bimbel SD';
+  if (name.includes('bimbel tk') || program?.jenjang === 'TK') return 'Bimbel TK';
   return 'Les Baca AHE';
 }
 
@@ -60,7 +61,7 @@ export function LandingPromoPage() {
   const [selectedKategoriFoto, setSelectedKategoriFoto] = useState('');
   const [lightboxPhoto, setLightboxPhoto] = useState(null);
 
-  const [preselectedProgram, setPreselectedProgram] = useState('');
+  const [preselectedProgram, setPreselectedProgram] = useState(null);
   const [preselectedPaket, setPreselectedPaket] = useState(null);
 
   useEffect(() => {
@@ -102,8 +103,13 @@ export function LandingPromoPage() {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
   };
 
-  const handleChooseProgram = (prog) => {
-    setPreselectedProgram(mapProgramToFormOption(prog));
+  const handleChooseProgram = (prog, frekuensi = '', durasi = '') => {
+    setPreselectedProgram({
+      label: mapProgramToFormOption(prog),
+      frekuensi,
+      durasi,
+      _ts: Date.now(),
+    });
     scrollToSection('formulir-pendaftaran');
   };
 
@@ -423,44 +429,7 @@ export function LandingPromoPage() {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               {filteredPrograms.map((prog) => (
-                <div
-                  key={prog.id}
-                  className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-2.5">
-                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-pink-50 text-[#7C1248] border border-pink-200">
-                        {prog.jenjang || 'TK-SD'}
-                      </span>
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500">
-                        <Users className="w-3.5 h-3.5" />
-                        Maks {prog.kapasitas_default} siswa
-                      </span>
-                    </div>
-                    <h4 className="text-base font-extrabold text-slate-900 leading-snug">{prog.nama_program}</h4>
-                    {prog.deskripsi && (
-                      <p className="text-xs text-slate-500 mt-1.5 leading-relaxed line-clamp-3">{prog.deskripsi}</p>
-                    )}
-                  </div>
-
-                  <div className="mt-4 pt-4 border-t border-slate-100 space-y-2">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-slate-500">Biaya Pendaftaran</span>
-                      <span className="font-bold text-slate-800 tabular-nums">{formatRupiah(prog.biaya_daftar)}</span>
-                    </div>
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-slate-500 text-xs">SPP / Bulan</span>
-                      <span className="font-extrabold text-[#7C1248] tabular-nums">{formatRupiah(prog.biaya_spp)}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleChooseProgram(prog)}
-                      className="w-full mt-2 py-2 px-3 rounded-xl bg-slate-900 hover:bg-[#7C1248] text-white text-xs font-bold transition-colors"
-                    >
-                      Pilih Program Ini
-                    </button>
-                  </div>
-                </div>
+                <ProgramPromoCard key={prog.id} prog={prog} onSelect={handleChooseProgram} />
               ))}
             </div>
           )}
@@ -543,7 +512,7 @@ export function LandingPromoPage() {
                           {p.keterangan && (
                             <li className="flex items-start gap-2">
                               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                              <span>{p.keterangan}</span>
+                              <span className="whitespace-pre-line">{p.keterangan}</span>
                             </li>
                           )}
                         </ul>

@@ -88,6 +88,7 @@ CREATE TABLE `program` (
   `kapasitas_default` INT NOT NULL DEFAULT 5,
   `biaya_daftar` DECIMAL(12,2) NOT NULL DEFAULT 150000.00,
   `biaya_spp` DECIMAL(12,2) NOT NULL DEFAULT 250000.00,
+  `skema_harga` LONGTEXT NULL,
   `deskripsi` TEXT NULL,
   `status` ENUM('aktif', 'nonaktif') NOT NULL DEFAULT 'aktif',
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -544,6 +545,7 @@ CREATE TABLE `pendaftaran_siswa` (
   `no_hp_ortu` VARCHAR(25) NOT NULL,
   `pekerjaan_ortu` VARCHAR(120) NULL,
   `program_diikuti` TEXT NOT NULL,
+  `frekuensi_pertemuan` VARCHAR(40) NULL,
   `hari_jadwal` VARCHAR(200) NULL,
   `tanggal_mulai` DATE NULL,
   `paket_pembayaran` VARCHAR(60) NOT NULL DEFAULT '1 Bulan',
