@@ -18,6 +18,10 @@ export const API_ENDPOINTS = {
     LIST: '/program',
     DETAIL: (id) => `/program/${id}`,
   },
+  KATEGORI: {
+    LIST: '/kategori',
+    DETAIL: (id) => `/kategori/${id}`,
+  },
   KELAS: {
     LIST: '/kelas',
     DETAIL: (id) => `/kelas/${id}`,
@@ -32,6 +36,7 @@ export const API_ENDPOINTS = {
   },
   ABSENSI_GURU: {
     LIST: '/absensi-guru',
+    DETAIL: (id) => `/absensi-guru/${id}`,
     HARI_INI: '/absensi-guru/hari-ini',
     CHECK_IN: '/absensi-guru/check-in',
     CHECK_OUT: '/absensi-guru/check-out',

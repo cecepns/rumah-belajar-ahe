@@ -1,14 +1,34 @@
 import { useCallback, useEffect, useState } from 'react';
+import toast from 'react-hot-toast';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { Layout } from '@/components/Layout';
 import { PageHeader } from '@/components/PageHeader';
 import { DataTable } from '@/components/DataTable';
+import { Modal } from '@/components/Modal';
 import { StatusBadge } from '@/components/StatusBadge';
-import { AppSelect } from '@/components/AppSelect';
+import { confirmToast } from '@/components/ConfirmToast';
+import { FormField, inputClass } from '@/components/FormField';
+import { AppSelect, AsyncApiSelect } from '@/components/AppSelect';
+import { AppDatePicker } from '@/components/AppDatePicker';
 import { BULAN_OPTIONS } from '@/utils/options';
 import { useDebounce } from '@/hooks/useDebounce';
 import { API_ENDPOINTS } from '@/utils/endpoints';
-import { getErrorMessage, requestGet } from '@/utils/request';
+import { getErrorMessage, requestDelete, requestGet, requestPost, requestPut } from '@/utils/request';
 import { formatTanggal } from '@/utils/format';
+
+function calcLateFromClock(jamDatang, jamMasukBaku = '08:00', toleransiMenit = 10) {
+  if (!jamDatang || !/^\d{2}:\d{2}/.test(jamDatang)) {
+    return { status_kedisiplinan: 'tepat_waktu', menit_terlambat: 0 };
+  }
+  const [h, m] = jamDatang.slice(0, 5).split(':').map(Number);
+  const [bh, bm] = String(jamMasukBaku || '08:00').slice(0, 5).split(':').map(Number);
+  const batas = (bh || 8) * 60 + (bm || 0) + (Number(toleransiMenit) || 0);
+  const actual = h * 60 + m;
+  if (actual > batas) {
+    return { status_kedisiplinan: 'terlambat', menit_terlambat: actual - batas };
+  }
+  return { status_kedisiplinan: 'tepat_waktu', menit_terlambat: 0 };
+}
 
 export function AbsensiGuruAdminPage() {
   const now = new Date();
@@ -22,6 +42,27 @@ export function AbsensiGuruAdminPage() {
   const [bulan, setBulan] = useState(now.getMonth() + 1);
   const [tahun, setTahun] = useState(now.getFullYear());
   const [statusKedisiplinan, setStatusKedisiplinan] = useState('');
+  const [settings, setSettings] = useState({});
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState({
+    guru_id: '',
+    tanggal: now.toISOString().slice(0, 10),
+    jam_datang: '08:00',
+    jam_pulang: '',
+    status_kehadiran: 'hadir',
+    status_kedisiplinan: 'tepat_waktu',
+    menit_terlambat: 0,
+    catatan: '',
+  });
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    requestGet(API_ENDPOINTS.PENGATURAN)
+      .then((res) => setSettings(res.data || {}))
+      .catch(() => {});
+  }, []);
 
   const fetchList = useCallback(
     async (page = 1, limit = pagination.limit) => {
@@ -51,6 +92,87 @@ export function AbsensiGuruAdminPage() {
     fetchList(1, pagination.limit);
   }, [debouncedSearch, bulan, tahun, statusKedisiplinan]);
 
+  const openCreate = () => {
+    setEditing(null);
+    const defaultJam = settings.jam_masuk_baku || '08:00';
+    setForm({
+      guru_id: '',
+      tanggal: new Date().toISOString().slice(0, 10),
+      jam_datang: defaultJam,
+      jam_pulang: '',
+      status_kehadiran: 'hadir',
+      status_kedisiplinan: 'tepat_waktu',
+      menit_terlambat: 0,
+      catatan: '',
+    });
+    setModalOpen(true);
+  };
+
+  const openEdit = (row) => {
+    setEditing(row);
+    setForm({
+      guru_id: row.guru_id,
+      tanggal: String(row.tanggal || '').slice(0, 10),
+      jam_datang: row.jam_datang ? String(row.jam_datang).slice(11, 16) : '',
+      jam_pulang: row.jam_pulang ? String(row.jam_pulang).slice(11, 16) : '',
+      status_kehadiran: row.status_kehadiran || 'hadir',
+      status_kedisiplinan: row.status_kedisiplinan || 'tepat_waktu',
+      menit_terlambat: row.menit_terlambat || 0,
+      catatan: row.catatan || '',
+    });
+    setModalOpen(true);
+  };
+
+  const handleJamDatangChange = (val) => {
+    const calc = calcLateFromClock(val, settings.jam_masuk_baku || '08:00', settings.toleransi_terlambat_menit || 10);
+    setForm((f) => ({
+      ...f,
+      jam_datang: val,
+      status_kedisiplinan: calc.status_kedisiplinan,
+      menit_terlambat: calc.menit_terlambat,
+    }));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!editing && !form.guru_id) {
+      toast.error('Pilih guru terlebih dahulu');
+      return;
+    }
+    setSaving(true);
+    try {
+      if (editing) {
+        await requestPut(API_ENDPOINTS.ABSENSI_GURU.DETAIL(editing.id), form);
+        toast.success('Data absensi guru diperbarui');
+      } else {
+        await requestPost(API_ENDPOINTS.ABSENSI_GURU.LIST, form);
+        toast.success('Absensi manual guru dicatat');
+      }
+      setModalOpen(false);
+      fetchList(pagination.page, pagination.limit);
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = (row) => {
+    confirmToast({
+      title: 'Hapus Absensi Guru',
+      message: `Hapus data absensi ${row.nama_guru} tanggal ${formatTanggal(row.tanggal)}?`,
+      onConfirm: async () => {
+        try {
+          await requestDelete(API_ENDPOINTS.ABSENSI_GURU.DETAIL(row.id));
+          toast.success('Data absensi dihapus');
+          fetchList(pagination.page, pagination.limit);
+        } catch (err) {
+          toast.error(getErrorMessage(err));
+        }
+      },
+    });
+  };
+
   const columns = [
     {
       key: 'tanggal',
@@ -75,7 +197,9 @@ export function AbsensiGuruAdminPage() {
           <p className="font-semibold text-slate-900 tabular-nums">
             {r.jam_datang ? String(r.jam_datang).slice(11, 16) : '-'}
           </p>
-          <p className="text-xs text-slate-500">{r.jarak_datang_meter ?? '-'} m dari lokasi</p>
+          <p className="text-xs text-slate-500">
+            {r.jarak_datang_meter != null ? `${r.jarak_datang_meter} m dari lokasi` : 'Input manual admin'}
+          </p>
         </div>
       ),
     },
@@ -95,13 +219,43 @@ export function AbsensiGuruAdminPage() {
     },
     {
       key: 'status_kedisiplinan',
-      label: 'Kedisiplinan',
+      label: 'Status & Kedisiplinan',
       render: (r) => (
         <div className="space-y-1">
-          <StatusBadge status={r.status_kedisiplinan} />
+          <div className="flex flex-wrap gap-1">
+            {r.status_kehadiran && r.status_kehadiran !== 'hadir' && <StatusBadge status={r.status_kehadiran} />}
+            <StatusBadge status={r.status_kedisiplinan} />
+          </div>
           {r.menit_terlambat > 0 && (
             <p className="text-xs text-rose-600 font-medium">Terlambat {r.menit_terlambat} menit</p>
           )}
+          {r.catatan && <p className="text-[11px] text-slate-500">{r.catatan}</p>}
+        </div>
+      ),
+    },
+    {
+      key: 'aksi',
+      label: 'Aksi',
+      className: 'text-right',
+      cellClassName: 'text-right whitespace-nowrap',
+      render: (r) => (
+        <div className="inline-flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => openEdit(r)}
+            className="p-1.5 rounded-lg text-slate-500 hover:text-[#7C1248] hover:bg-pink-50"
+            title="Edit Jam / Status Absensi"
+          >
+            <Pencil className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleDelete(r)}
+            className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50"
+            title="Hapus"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
         </div>
       ),
     },
@@ -109,7 +263,20 @@ export function AbsensiGuruAdminPage() {
 
   return (
     <Layout title="Rekap Absensi Guru">
-      <PageHeader title="Rekap Absensi & Kedisiplinan Guru" />
+      <PageHeader
+        title="Rekap Absensi & Kedisiplinan Guru"
+        subtitle="Pantau kehadiran GPS guru (WIB) dan koreksi jam datang/pulang atau status bila diperlukan"
+        actions={
+          <button
+            type="button"
+            onClick={openCreate}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#7C1248] hover:bg-[#640D39] text-white text-sm font-semibold"
+          >
+            <Plus className="w-4 h-4" />
+            Catat Absensi Manual
+          </button>
+        }
+      />
 
       <DataTable
         columns={columns}
@@ -148,6 +315,120 @@ export function AbsensiGuruAdminPage() {
         onPageChange={(p) => fetchList(p, pagination.limit)}
         onLimitChange={(l) => fetchList(1, l)}
       />
+
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editing ? `Edit Absensi: ${editing.nama_guru}` : 'Catat Absensi Manual Guru'}
+        size="md"
+      >
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {!editing && (
+            <FormField label="Guru" required>
+              <AsyncApiSelect
+                endpoint={API_ENDPOINTS.GURU.LIST}
+                params={{ status: 'aktif' }}
+                value={form.guru_id}
+                isClearable={false}
+                placeholder="Pilih guru..."
+                mapOption={(g) => ({ value: g.id, label: `${g.nama} (${g.nip})`, data: g })}
+                onChange={(val) => setForm((f) => ({ ...f, guru_id: val }))}
+              />
+            </FormField>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <FormField label="Tanggal" required>
+              <AppDatePicker
+                value={form.tanggal}
+                onChange={(val) => setForm((f) => ({ ...f, tanggal: val }))}
+                required
+              />
+            </FormField>
+            <FormField label="Status Kehadiran">
+              <AppSelect
+                value={form.status_kehadiran}
+                onChange={(val) => setForm((f) => ({ ...f, status_kehadiran: val }))}
+                options={[
+                  { value: 'hadir', label: 'Hadir' },
+                  { value: 'izin', label: 'Izin' },
+                  { value: 'sakit', label: 'Sakit' },
+                  { value: 'alfa', label: 'Alfa' },
+                ]}
+              />
+            </FormField>
+            <FormField label="Jam Datang (WIB)">
+              <input
+                type="time"
+                className={inputClass}
+                value={form.jam_datang}
+                onChange={(e) => handleJamDatangChange(e.target.value)}
+              />
+            </FormField>
+            <FormField label="Jam Pulang (WIB)">
+              <input
+                type="time"
+                className={inputClass}
+                value={form.jam_pulang}
+                onChange={(e) => setForm((f) => ({ ...f, jam_pulang: e.target.value }))}
+              />
+            </FormField>
+            <FormField label="Status Kedisiplinan">
+              <AppSelect
+                value={form.status_kedisiplinan}
+                onChange={(val) =>
+                  setForm((f) => ({
+                    ...f,
+                    status_kedisiplinan: val,
+                    menit_terlambat: val === 'tepat_waktu' ? 0 : f.menit_terlambat,
+                  }))
+                }
+                options={[
+                  { value: 'tepat_waktu', label: 'Tepat Waktu' },
+                  { value: 'terlambat', label: 'Terlambat' },
+                ]}
+              />
+            </FormField>
+            <FormField label="Menit Terlambat">
+              <input
+                type="number"
+                min={0}
+                disabled={form.status_kedisiplinan === 'tepat_waktu'}
+                className={inputClass}
+                value={form.menit_terlambat}
+                onChange={(e) => setForm((f) => ({ ...f, menit_terlambat: Number(e.target.value) || 0 }))}
+              />
+            </FormField>
+          </div>
+
+          <FormField label="Catatan Koreksi / Keterangan">
+            <input
+              type="text"
+              className={inputClass}
+              placeholder="Contoh: Koreksi jam absen masuk (sebelumnya selisih zona waktu)"
+              value={form.catatan}
+              onChange={(e) => setForm((f) => ({ ...f, catatan: e.target.value }))}
+            />
+          </FormField>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="px-4 py-2 rounded-xl bg-[#7C1248] hover:bg-[#640D39] text-white text-sm font-semibold disabled:opacity-60"
+            >
+              {saving ? 'Menyimpan...' : editing ? 'Simpan Perubahan' : 'Simpan Absensi'}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </Layout>
   );
 }

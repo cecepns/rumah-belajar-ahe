@@ -41,6 +41,7 @@ DROP TABLE IF EXISTS `jadwal_siswa`;
 DROP TABLE IF EXISTS `siswa`;
 DROP TABLE IF EXISTS `kelas`;
 DROP TABLE IF EXISTS `program`;
+DROP TABLE IF EXISTS `kategori_belajar`;
 DROP TABLE IF EXISTS `karyawan_guru`;
 DROP TABLE IF EXISTS `users`;
 
@@ -78,12 +79,25 @@ CREATE TABLE `karyawan_guru` (
   FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 2b. Tabel Master Kategori Program & Kelas
+CREATE TABLE `kategori_belajar` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `kode` VARCHAR(60) NOT NULL UNIQUE,
+  `nama` VARCHAR(100) NOT NULL,
+  `jenis` ENUM('semua', 'program', 'kelas') NOT NULL DEFAULT 'semua',
+  `kapasitas_default` INT NOT NULL DEFAULT 5,
+  `keterangan` VARCHAR(255) NULL,
+  `status` ENUM('aktif', 'nonaktif') NOT NULL DEFAULT 'aktif',
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- 3. Tabel Program / Mata Pelajaran & Master Biaya
 CREATE TABLE `program` (
   `id` INT AUTO_INCREMENT PRIMARY KEY,
   `kode` VARCHAR(30) NOT NULL UNIQUE,
   `nama_program` VARCHAR(120) NOT NULL,
-  `kategori` ENUM('baca', 'bimbel') NOT NULL DEFAULT 'baca',
+  `kategori` VARCHAR(80) NOT NULL DEFAULT 'baca',
   `jenjang` VARCHAR(50) NOT NULL DEFAULT 'TK-SD',
   `kapasitas_default` INT NOT NULL DEFAULT 5,
   `biaya_daftar` DECIMAL(12,2) NOT NULL DEFAULT 150000.00,
@@ -94,13 +108,13 @@ CREATE TABLE `program` (
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 4. Tabel Kelas (Kapasitas maksimal: Baca = 5, Bimbel = 8)
+-- 4. Tabel Kelas
 CREATE TABLE `kelas` (
   `id` INT AUTO_INCREMENT PRIMARY KEY,
   `nama_kelas` VARCHAR(100) NOT NULL,
   `program_id` INT NOT NULL,
   `guru_id` INT NULL,
-  `kategori` ENUM('baca', 'bimbel') NOT NULL DEFAULT 'baca',
+  `kategori` VARCHAR(80) NOT NULL DEFAULT 'baca',
   `kapasitas_maksimal` INT NOT NULL DEFAULT 5,
   `hari` VARCHAR(80) NOT NULL,
   `jam_mulai` TIME NOT NULL,

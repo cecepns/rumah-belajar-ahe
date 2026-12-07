@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Plus, Pencil, Trash2 } from 'lucide-react';
+import { Plus, Pencil, Tags, Trash2 } from 'lucide-react';
 import { Layout } from '@/components/Layout';
 import { PageHeader } from '@/components/PageHeader';
 import { DataTable } from '@/components/DataTable';
 import { Modal } from '@/components/Modal';
 import { StatusBadge } from '@/components/StatusBadge';
+import { KategoriManagerModal } from '@/components/KategoriManagerModal';
 import { confirmToast } from '@/components/ConfirmToast';
 import { FormField, inputClass } from '@/components/FormField';
 import { AppSelect, AsyncApiSelect } from '@/components/AppSelect';
@@ -36,6 +37,9 @@ export function KelasPage() {
 
   const [programs, setPrograms] = useState([]);
   const [gurus, setGurus] = useState([]);
+  const [kategoris, setKategoris] = useState([]);
+  const [kategoriFilter, setKategoriFilter] = useState('');
+  const [kategoriModalOpen, setKategoriModalOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
@@ -43,22 +47,51 @@ export function KelasPage() {
 
   const fetchRefs = useCallback(async () => {
     try {
-      const [pRes, gRes] = await Promise.all([
+      const [pRes, gRes, kRes] = await Promise.all([
         requestGet(API_ENDPOINTS.PROGRAM.LIST, { limit: 100 }),
         requestGet(API_ENDPOINTS.GURU.LIST, { limit: 100, status: 'aktif' }),
+        requestGet(API_ENDPOINTS.KATEGORI.LIST, { limit: 100, jenis: 'kelas' }),
       ]);
       setPrograms(pRes.data || []);
       setGurus(gRes.data || []);
+      setKategoris(kRes.data || []);
     } catch {
       // Ignore
     }
   }, []);
 
+  const kategoriMap = useMemo(() => {
+    const map = {};
+    kategoris.forEach((k) => {
+      map[k.kode] = k;
+    });
+    return map;
+  }, [kategoris]);
+
+  const activeKategoriOptions = useMemo(() => {
+    const actives = kategoris.filter((k) => k.status === 'aktif');
+    if (actives.length === 0) {
+      return [
+        { value: 'baca', label: 'Kelas Baca (Maks 5)' },
+        { value: 'bimbel', label: 'Kelas Bimbel (Maks 8)' },
+      ];
+    }
+    return actives.map((k) => ({
+      value: k.kode,
+      label: `${k.nama} (Maks ${k.kapasitas_default})`,
+    }));
+  }, [kategoris]);
+
   const fetchList = useCallback(
     async (page = 1, limit = pagination.limit) => {
       setLoading(true);
       try {
-        const res = await requestGet(API_ENDPOINTS.KELAS.LIST, { page, limit, search: debouncedSearch });
+        const res = await requestGet(API_ENDPOINTS.KELAS.LIST, {
+          page,
+          limit,
+          search: debouncedSearch,
+          kategori: kategoriFilter,
+        });
         setRows(res.data || []);
         setPagination(res.pagination);
       } catch (err) {
@@ -67,7 +100,7 @@ export function KelasPage() {
         setLoading(false);
       }
     },
-    [debouncedSearch, pagination.limit]
+    [debouncedSearch, kategoriFilter, pagination.limit]
   );
 
   useEffect(() => {
@@ -76,7 +109,7 @@ export function KelasPage() {
 
   useEffect(() => {
     fetchList(1, pagination.limit);
-  }, [debouncedSearch]);
+  }, [debouncedSearch, kategoriFilter]);
 
   const openCreate = () => {
     setEditing(null);
@@ -132,7 +165,11 @@ export function KelasPage() {
         </div>
       ),
     },
-    { key: 'kategori', label: 'Kategori', render: (r) => <StatusBadge status={r.kategori} /> },
+    {
+      key: 'kategori',
+      label: 'Kategori',
+      render: (r) => <StatusBadge status={r.kategori} label={kategoriMap[r.kategori]?.nama} />,
+    },
     {
       key: 'kapasitas',
       label: 'Terisi / Maks',
@@ -192,14 +229,24 @@ export function KelasPage() {
       <PageHeader
         title="Data Kelas"
         actions={
-          <button
-            type="button"
-            onClick={openCreate}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#7C1248] text-white text-sm font-semibold"
-          >
-            <Plus className="w-4 h-4" />
-            Tambah Kelas
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setKategoriModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold"
+            >
+              <Tags className="w-4 h-4" />
+              Kelola Kategori
+            </button>
+            <button
+              type="button"
+              onClick={openCreate}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#7C1248] text-white text-sm font-semibold"
+            >
+              <Plus className="w-4 h-4" />
+              Tambah Kelas
+            </button>
+          </div>
         }
       />
 
@@ -210,6 +257,18 @@ export function KelasPage() {
         searchValue={search}
         onSearchChange={setSearch}
         searchPlaceholder="Cari kelas, hari, guru..."
+        filters={
+          <div className="w-48">
+            <AppSelect
+              options={[
+                { value: '', label: 'Semua Kategori' },
+                ...kategoris.map((k) => ({ value: k.kode, label: k.nama })),
+              ]}
+              value={kategoriFilter}
+              onChange={(val) => setKategoriFilter(val)}
+            />
+          </div>
+        }
         pagination={pagination}
         onPageChange={(p) => fetchList(p, pagination.limit)}
         onLimitChange={(l) => fetchList(1, l)}
@@ -253,14 +312,18 @@ export function KelasPage() {
                   setForm((f) => ({
                     ...f,
                     kategori: val,
-                    kapasitas_maksimal: val === 'baca' ? 5 : 8,
+                    kapasitas_maksimal: kategoriMap[val]?.kapasitas_default || (val === 'bimbel' ? 8 : 5),
                   }))
                 }
-                options={[
-                  { value: 'baca', label: 'Kelas Baca (Maks 5)' },
-                  { value: 'bimbel', label: 'Kelas Bimbel (Maks 8)' },
-                ]}
+                options={activeKategoriOptions}
               />
+              <button
+                type="button"
+                onClick={() => setKategoriModalOpen(true)}
+                className="mt-1 text-[11px] font-semibold text-[#7C1248] hover:underline"
+              >
+                + Tambah / Edit Kategori
+              </button>
             </FormField>
             <FormField label="Kapasitas Maksimal" required>
               <input
@@ -332,6 +395,13 @@ export function KelasPage() {
           </div>
         </form>
       </Modal>
+
+      <KategoriManagerModal
+        open={kategoriModalOpen}
+        onClose={() => setKategoriModalOpen(false)}
+        defaultJenis="kelas"
+        onUpdated={fetchRefs}
+      />
     </Layout>
   );
 }

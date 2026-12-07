@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Calculator, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Calculator, ExternalLink, Pencil, Plus, Tags, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Layout } from '@/components/Layout';
 import { PageHeader } from '@/components/PageHeader';
 import { DataTable } from '@/components/DataTable';
 import { Modal } from '@/components/Modal';
 import { StatusBadge } from '@/components/StatusBadge';
+import { KategoriManagerModal } from '@/components/KategoriManagerModal';
 import { confirmToast } from '@/components/ConfirmToast';
 import { FormField, inputClass } from '@/components/FormField';
 import { AppSelect } from '@/components/AppSelect';
@@ -71,11 +72,49 @@ export function ProgramPage() {
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 350);
   const [jenjangFilter, setJenjangFilter] = useState('');
+  const [kategoriFilter, setKategoriFilter] = useState('');
+  const [kategoris, setKategoris] = useState([]);
+  const [kategoriModalOpen, setKategoriModalOpen] = useState(false);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
   const [saving, setSaving] = useState(false);
+
+  const fetchKategoris = useCallback(async () => {
+    try {
+      const res = await requestGet(API_ENDPOINTS.KATEGORI.LIST, { limit: 100, jenis: 'program' });
+      setKategoris(res.data || []);
+    } catch {
+      // Fallback handled below
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchKategoris();
+  }, [fetchKategoris]);
+
+  const kategoriMap = useMemo(() => {
+    const map = {};
+    kategoris.forEach((k) => {
+      map[k.kode] = k;
+    });
+    return map;
+  }, [kategoris]);
+
+  const activeKategoriOptions = useMemo(() => {
+    const actives = kategoris.filter((k) => k.status === 'aktif');
+    if (actives.length === 0) {
+      return [
+        { value: 'baca', label: 'Kelas Baca (Maks 5)' },
+        { value: 'bimbel', label: 'Kelas Bimbel (Maks 8)' },
+      ];
+    }
+    return actives.map((k) => ({
+      value: k.kode,
+      label: `${k.nama} (Maks ${k.kapasitas_default})`,
+    }));
+  }, [kategoris]);
 
   const fetchList = useCallback(
     async (page = 1, limit = pagination.limit) => {
@@ -87,6 +126,7 @@ export function ProgramPage() {
           limit,
           search: debouncedSearch,
           jenjang: jenjangFilter,
+          kategori: kategoriFilter,
         });
         setRows(res.data || []);
         setPagination(res.pagination);
@@ -96,12 +136,12 @@ export function ProgramPage() {
         setLoading(false);
       }
     },
-    [debouncedSearch, jenjangFilter, pagination.limit]
+    [debouncedSearch, jenjangFilter, kategoriFilter, pagination.limit]
   );
 
   useEffect(() => {
     fetchList(1, pagination.limit);
-  }, [debouncedSearch, jenjangFilter]);
+  }, [debouncedSearch, jenjangFilter, kategoriFilter]);
 
   const openCreate = () => {
     setEditing(null);
@@ -214,7 +254,11 @@ export function ProgramPage() {
         </div>
       ),
     },
-    { key: 'kategori', label: 'Kategori', render: (r) => <StatusBadge status={r.kategori} /> },
+    {
+      key: 'kategori',
+      label: 'Kategori',
+      render: (r) => <StatusBadge status={r.kategori} label={kategoriMap[r.kategori]?.nama} />,
+    },
     {
       key: 'jenjang',
       label: 'Materi / Jenjang',
@@ -304,6 +348,14 @@ export function ProgramPage() {
             </Link>
             <button
               type="button"
+              onClick={() => setKategoriModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold"
+            >
+              <Tags className="w-4 h-4" />
+              Kelola Kategori
+            </button>
+            <button
+              type="button"
               onClick={openCreate}
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#7C1248] hover:bg-[#640D39] text-white text-sm font-semibold"
             >
@@ -324,13 +376,25 @@ export function ProgramPage() {
         onSearchChange={setSearch}
         searchPlaceholder="Cari kode atau nama program..."
         filters={
-          <div className="w-52">
-            <AppSelect
-              options={JENJANG_FILTER_OPTIONS}
-              value={jenjangFilter}
-              onChange={(val) => setJenjangFilter(val)}
-            />
-          </div>
+          <>
+            <div className="w-44">
+              <AppSelect
+                options={[
+                  { value: '', label: 'Semua Kategori' },
+                  ...kategoris.map((k) => ({ value: k.kode, label: k.nama })),
+                ]}
+                value={kategoriFilter}
+                onChange={(val) => setKategoriFilter(val)}
+              />
+            </div>
+            <div className="w-52">
+              <AppSelect
+                options={JENJANG_FILTER_OPTIONS}
+                value={jenjangFilter}
+                onChange={(val) => setJenjangFilter(val)}
+              />
+            </div>
+          </>
         }
         pagination={pagination}
         onPageChange={(p) => fetchList(p, pagination.limit)}
@@ -361,14 +425,18 @@ export function ProgramPage() {
                   setForm((f) => ({
                     ...f,
                     kategori: val,
-                    kapasitas_default: val === 'baca' ? 5 : 8,
+                    kapasitas_default: kategoriMap[val]?.kapasitas_default || (val === 'bimbel' ? 8 : 5),
                   }))
                 }
-                options={[
-                  { value: 'baca', label: 'Kelas Baca (Maks 5)' },
-                  { value: 'bimbel', label: 'Kelas Bimbel (Maks 8)' },
-                ]}
+                options={activeKategoriOptions}
               />
+              <button
+                type="button"
+                onClick={() => setKategoriModalOpen(true)}
+                className="mt-1 text-[11px] font-semibold text-[#7C1248] hover:underline"
+              >
+                + Tambah / Edit Kategori
+              </button>
             </FormField>
             <FormField label="Status Tampil">
               <AppSelect
@@ -528,6 +596,13 @@ export function ProgramPage() {
           </div>
         </form>
       </Modal>
+
+      <KategoriManagerModal
+        open={kategoriModalOpen}
+        onClose={() => setKategoriModalOpen(false)}
+        defaultJenis="program"
+        onUpdated={fetchKategoris}
+      />
     </Layout>
   );
 }

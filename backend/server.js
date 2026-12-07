@@ -313,6 +313,38 @@ function ensureSchemaUpToDate() {
          WHERE kunci = 'alamat_lembaga'
            AND (nilai IS NULL OR nilai = '' OR nilai IN ('Jl. Pendidikan No. 10, Magetan', 'Magetan, Jawa Timur'))`
       );
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS \`kategori_belajar\` (
+          \`id\` INT AUTO_INCREMENT PRIMARY KEY,
+          \`kode\` VARCHAR(60) NOT NULL UNIQUE,
+          \`nama\` VARCHAR(100) NOT NULL,
+          \`jenis\` ENUM('semua', 'program', 'kelas') NOT NULL DEFAULT 'semua',
+          \`kapasitas_default\` INT NOT NULL DEFAULT 5,
+          \`keterangan\` VARCHAR(255) NULL,
+          \`status\` ENUM('aktif', 'nonaktif') NOT NULL DEFAULT 'aktif',
+          \`created_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          \`updated_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+      `);
+
+      const [enumCols] = await pool.query(
+        `SELECT TABLE_NAME, DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE()
+           AND TABLE_NAME IN ('program', 'kelas')
+           AND COLUMN_NAME = 'kategori'`
+      );
+      for (const col of enumCols) {
+        if (String(col.DATA_TYPE).toLowerCase() === 'enum') {
+          await pool.query(`ALTER TABLE \`${col.TABLE_NAME}\` MODIFY COLUMN \`kategori\` VARCHAR(80) NOT NULL DEFAULT 'baca'`);
+        }
+      }
+
+      await pool.query(
+        `INSERT IGNORE INTO \`kategori_belajar\` (\`kode\`, \`nama\`, \`jenis\`, \`kapasitas_default\`, \`keterangan\`, \`status\`) VALUES
+         ('baca', 'Kelas Baca', 'semua', 5, 'Kelas membaca metode AHE (default maks 5 siswa)', 'aktif'),
+         ('bimbel', 'Kelas Bimbel', 'semua', 8, 'Kelas bimbingan belajar reguler (default maks 8 siswa)', 'aktif')`
+      );
+
       await pool.query(
         `UPDATE pengaturan_sistem
          SET nilai = '6287821562185'
@@ -362,6 +394,44 @@ const upload = multer({
 function sanitizeStr(val, maxLen = 500) {
   if (val === undefined || val === null) return '';
   return String(val).trim().slice(0, maxLen);
+}
+
+function getWibNow() {
+  const now = new Date();
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).formatToParts(now);
+  const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+  const hour = map.hour === '24' ? '00' : map.hour;
+  const dateStr = `${map.year}-${map.month}-${map.day}`;
+  const timeStr = `${hour}:${map.minute}:${map.second}`;
+  return {
+    dateStr,
+    timeStr,
+    dateTimeSql: `${dateStr} ${timeStr}`,
+    totalMinutes: Number(hour) * 60 + Number(map.minute),
+    month: Number(map.month),
+    year: Number(map.year),
+  };
+}
+
+function buildSqlDateTime(tanggal, timeVal) {
+  if (!timeVal) return null;
+  const raw = String(timeVal).trim();
+  if (!raw) return null;
+  if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(raw)) {
+    return `${raw.slice(0, 10)} ${raw.slice(11, 16)}:00`;
+  }
+  const hm = raw.slice(0, 5);
+  if (!/^\d{2}:\d{2}$/.test(hm)) return null;
+  return `${tanggal} ${hm}:00`;
 }
 
 function parsePagination(query, allowedSort = ['id'], defaultSort = 'id') {
@@ -628,10 +698,10 @@ app.get(
   authMiddleware,
   requireRole('owner', 'admin'),
   asyncHandler(async (req, res) => {
-    const now = new Date();
-    const bulan = parseInt(req.query.bulan, 10) || now.getMonth() + 1;
-    const tahun = parseInt(req.query.tahun, 10) || now.getFullYear();
-    const today = now.toISOString().slice(0, 10);
+    const wib = getWibNow();
+    const bulan = parseInt(req.query.bulan, 10) || wib.month;
+    const tahun = parseInt(req.query.tahun, 10) || wib.year;
+    const today = wib.dateStr;
 
     const [[siswaStats]] = await pool.query(
       `SELECT 
@@ -1221,6 +1291,145 @@ function normalizeSkemaHarga(raw) {
   return cleaned.length > 0 ? JSON.stringify(cleaned) : null;
 }
 
+// =====================================================================
+// MASTER DATA: KATEGORI PROGRAM & KELAS
+// =====================================================================
+function slugifyKategoriKode(nama) {
+  return String(nama || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 60);
+}
+
+async function resolveDefaultKapasitasByKategori(kategoriKode, fallback = 5) {
+  const [rows] = await pool.query('SELECT kapasitas_default FROM kategori_belajar WHERE kode = ? LIMIT 1', [kategoriKode]);
+  if (rows[0]?.kapasitas_default) return Number(rows[0].kapasitas_default);
+  return kategoriKode === 'bimbel' ? 8 : fallback;
+}
+
+app.get(
+  '/api/kategori',
+  authMiddleware,
+  asyncHandler(async (req, res) => {
+    const { page, limit, offset, search } = parsePagination(req.query, ['id', 'nama', 'kapasitas_default'], 'id');
+    const where = ['1=1'];
+    const params = [];
+
+    if (search) {
+      where.push('(nama LIKE ? OR kode LIKE ? OR keterangan LIKE ?)');
+      const like = `%${search}%`;
+      params.push(like, like, like);
+    }
+    if (req.query.jenis === 'program') {
+      where.push("jenis IN ('semua', 'program')");
+    } else if (req.query.jenis === 'kelas') {
+      where.push("jenis IN ('semua', 'kelas')");
+    }
+    if (req.query.status) {
+      where.push('status = ?');
+      params.push(req.query.status);
+    }
+
+    const whereSql = where.join(' AND ');
+    const [[countRow]] = await pool.query(`SELECT COUNT(*) AS total FROM kategori_belajar WHERE ${whereSql}`, params);
+    const [rows] = await pool.query(
+      `SELECT * FROM kategori_belajar WHERE ${whereSql} ORDER BY id ASC LIMIT ? OFFSET ?`,
+      [...params, limit, offset]
+    );
+    sendPaginated(res, rows, countRow.total, page, limit);
+  })
+);
+
+app.post(
+  '/api/kategori',
+  authMiddleware,
+  requireRole('owner', 'admin'),
+  asyncHandler(async (req, res) => {
+    const nama = sanitizeStr(req.body.nama, 100);
+    const rawKode = sanitizeStr(req.body.kode, 60) || nama;
+    const kode = slugifyKategoriKode(rawKode);
+    const jenis = ['semua', 'program', 'kelas'].includes(req.body.jenis) ? req.body.jenis : 'semua';
+    const kapasitas_default = Math.max(1, Number(req.body.kapasitas_default) || 5);
+    const keterangan = sanitizeStr(req.body.keterangan, 255);
+    const status = req.body.status === 'nonaktif' ? 'nonaktif' : 'aktif';
+
+    if (!nama || !kode) {
+      return res.status(400).json({ success: false, message: 'Nama kategori wajib diisi' });
+    }
+
+    const [dup] = await pool.query('SELECT id FROM kategori_belajar WHERE kode = ?', [kode]);
+    if (dup.length > 0) {
+      return res.status(409).json({ success: false, message: `Kategori dengan kode "${kode}" sudah ada` });
+    }
+
+    const [result] = await pool.query(
+      `INSERT INTO kategori_belajar (kode, nama, jenis, kapasitas_default, keterangan, status)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [kode, nama, jenis, kapasitas_default, keterangan || null, status]
+    );
+    await writeLog(req.user, 'TAMBAH_KATEGORI', `Menambahkan kategori "${nama}" (${kode})`);
+    res.status(201).json({
+      success: true,
+      message: 'Kategori berhasil ditambahkan',
+      data: { id: result.insertId, kode, nama },
+    });
+  })
+);
+
+app.put(
+  '/api/kategori/:id',
+  authMiddleware,
+  requireRole('owner', 'admin'),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const [existing] = await pool.query('SELECT * FROM kategori_belajar WHERE id = ?', [id]);
+    if (existing.length === 0) {
+      return res.status(404).json({ success: false, message: 'Kategori tidak ditemukan' });
+    }
+    const cur = existing[0];
+    const nama = sanitizeStr(req.body.nama, 100) || cur.nama;
+    const jenis = ['semua', 'program', 'kelas'].includes(req.body.jenis) ? req.body.jenis : cur.jenis;
+    const kapasitas_default = Math.max(1, Number(req.body.kapasitas_default) || cur.kapasitas_default);
+    const keterangan = req.body.keterangan !== undefined ? sanitizeStr(req.body.keterangan, 255) : cur.keterangan;
+    const status = ['aktif', 'nonaktif'].includes(req.body.status) ? req.body.status : cur.status;
+
+    await pool.query(
+      `UPDATE kategori_belajar
+       SET nama = ?, jenis = ?, kapasitas_default = ?, keterangan = ?, status = ?
+       WHERE id = ?`,
+      [nama, jenis, kapasitas_default, keterangan || null, status, id]
+    );
+    res.json({ success: true, message: 'Kategori berhasil diperbarui' });
+  })
+);
+
+app.delete(
+  '/api/kategori/:id',
+  authMiddleware,
+  requireRole('owner', 'admin'),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const [existing] = await pool.query('SELECT * FROM kategori_belajar WHERE id = ?', [id]);
+    if (existing.length === 0) {
+      return res.status(404).json({ success: false, message: 'Kategori tidak ditemukan' });
+    }
+    const kode = existing[0].kode;
+    const [[progCount]] = await pool.query('SELECT COUNT(*) AS cnt FROM program WHERE kategori = ?', [kode]);
+    const [[kelasCount]] = await pool.query('SELECT COUNT(*) AS cnt FROM kelas WHERE kategori = ?', [kode]);
+    if (Number(progCount.cnt) > 0 || Number(kelasCount.cnt) > 0) {
+      return res.status(400).json({
+        success: false,
+        message: `Kategori masih digunakan oleh ${progCount.cnt} program dan ${kelasCount.cnt} kelas. Ubah dulu program/kelas tersebut atau nonaktifkan kategori.`,
+      });
+    }
+
+    await pool.query('DELETE FROM kategori_belajar WHERE id = ?', [id]);
+    res.json({ success: true, message: 'Kategori berhasil dihapus' });
+  })
+);
+
 app.post(
   '/api/program',
   authMiddleware,
@@ -1228,9 +1437,10 @@ app.post(
   asyncHandler(async (req, res) => {
     const kode = sanitizeStr(req.body.kode, 30).toUpperCase();
     const nama_program = sanitizeStr(req.body.nama_program, 120);
-    const kategori = req.body.kategori === 'bimbel' ? 'bimbel' : 'baca';
+    const kategori = sanitizeStr(req.body.kategori, 80) || 'baca';
     const jenjang = sanitizeStr(req.body.jenjang, 50) || 'TK-SD';
-    const kapasitas_default = Number(req.body.kapasitas_default) || (kategori === 'baca' ? 5 : 8);
+    const defaultCap = await resolveDefaultKapasitasByKategori(kategori, 5);
+    const kapasitas_default = Number(req.body.kapasitas_default) || defaultCap;
     const biaya_daftar = Number(req.body.biaya_daftar) || 0;
     const biaya_spp = Number(req.body.biaya_spp) || 0;
     const skema_harga = normalizeSkemaHarga(req.body.skema_harga);
@@ -1258,9 +1468,10 @@ app.put(
     const id = Number(req.params.id);
     const kode = sanitizeStr(req.body.kode, 30).toUpperCase();
     const nama_program = sanitizeStr(req.body.nama_program, 120);
-    const kategori = req.body.kategori === 'bimbel' ? 'bimbel' : 'baca';
+    const kategori = sanitizeStr(req.body.kategori, 80) || 'baca';
     const jenjang = sanitizeStr(req.body.jenjang, 50) || 'TK-SD';
-    const kapasitas_default = Number(req.body.kapasitas_default) || (kategori === 'baca' ? 5 : 8);
+    const defaultCap = await resolveDefaultKapasitasByKategori(kategori, 5);
+    const kapasitas_default = Number(req.body.kapasitas_default) || defaultCap;
     const biaya_daftar = Number(req.body.biaya_daftar) || 0;
     const biaya_spp = Number(req.body.biaya_spp) || 0;
     const skema_harga = normalizeSkemaHarga(req.body.skema_harga);
@@ -1358,8 +1569,9 @@ app.post(
     const nama_kelas = sanitizeStr(req.body.nama_kelas, 100);
     const program_id = Number(req.body.program_id);
     const guru_id = req.body.guru_id ? Number(req.body.guru_id) : null;
-    const kategori = req.body.kategori === 'bimbel' ? 'bimbel' : 'baca';
-    const kapasitas_maksimal = Number(req.body.kapasitas_maksimal) || (kategori === 'baca' ? 5 : 8);
+    const kategori = sanitizeStr(req.body.kategori, 80) || 'baca';
+    const defaultCap = await resolveDefaultKapasitasByKategori(kategori, 5);
+    const kapasitas_maksimal = Number(req.body.kapasitas_maksimal) || defaultCap;
     const hari = sanitizeStr(req.body.hari, 80);
     const jam_mulai = req.body.jam_mulai;
     const jam_selesai = req.body.jam_selesai;
@@ -1387,8 +1599,9 @@ app.put(
     const nama_kelas = sanitizeStr(req.body.nama_kelas, 100);
     const program_id = Number(req.body.program_id);
     const guru_id = req.body.guru_id ? Number(req.body.guru_id) : null;
-    const kategori = req.body.kategori === 'bimbel' ? 'bimbel' : 'baca';
-    const kapasitas_maksimal = Number(req.body.kapasitas_maksimal) || (kategori === 'baca' ? 5 : 8);
+    const kategori = sanitizeStr(req.body.kategori, 80) || 'baca';
+    const defaultCap = await resolveDefaultKapasitasByKategori(kategori, 5);
+    const kapasitas_maksimal = Number(req.body.kapasitas_maksimal) || defaultCap;
     const hari = sanitizeStr(req.body.hari, 80);
     const jam_mulai = req.body.jam_mulai;
     const jam_selesai = req.body.jam_selesai;
@@ -1792,7 +2005,7 @@ app.get(
   authMiddleware,
   asyncHandler(async (req, res) => {
     const guruId = req.user.guru_id || Number(req.query.guru_id);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getWibNow().dateStr;
     const settings = await getSettingsMap();
 
     let record = null;
@@ -1850,8 +2063,8 @@ app.post(
       });
     }
 
-    const now = new Date();
-    const today = now.toISOString().slice(0, 10);
+    const wib = getWibNow();
+    const today = wib.dateStr;
     const [existing] = await pool.query('SELECT id FROM absensi_guru WHERE guru_id = ? AND tanggal = ?', [
       guruId,
       today,
@@ -1862,17 +2075,16 @@ app.post(
 
     const [jamStr, menitStr] = (settings.jam_masuk_baku || '08:00').split(':');
     const toleransi = Number(settings.toleransi_terlambat_menit || 10);
-    const batasMs = new Date(now);
-    batasMs.setHours(Number(jamStr), Number(menitStr) + toleransi, 0, 0);
+    const batasMinutes = Number(jamStr) * 60 + Number(menitStr) + toleransi;
 
     let menitTerlambat = 0;
     let statusKedisiplinan = 'tepat_waktu';
-    if (now > batasMs) {
-      menitTerlambat = Math.ceil((now - batasMs) / 60000);
+    if (wib.totalMinutes > batasMinutes) {
+      menitTerlambat = wib.totalMinutes - batasMinutes;
       statusKedisiplinan = 'terlambat';
     }
 
-    const jamDatangSql = now.toISOString().slice(0, 19).replace('T', ' ');
+    const jamDatangSql = wib.dateTimeSql;
     await pool.query(
       `INSERT INTO absensi_guru (guru_id, tanggal, jam_datang, lat_datang, lng_datang, jarak_datang_meter, status_kehadiran, status_kedisiplinan, menit_terlambat, catatan)
        VALUES (?, ?, ?, ?, ?, ?, 'hadir', ?, ?, ?)`,
@@ -1911,8 +2123,8 @@ app.post(
       });
     }
 
-    const now = new Date();
-    const today = now.toISOString().slice(0, 10);
+    const wib = getWibNow();
+    const today = wib.dateStr;
     const [rows] = await pool.query('SELECT * FROM absensi_guru WHERE guru_id = ? AND tanggal = ?', [guruId, today]);
     if (rows.length === 0) {
       return res.status(400).json({ success: false, message: 'Anda belum melakukan absensi datang hari ini' });
@@ -1921,13 +2133,97 @@ app.post(
       return res.status(400).json({ success: false, message: 'Anda sudah melakukan absensi pulang hari ini' });
     }
 
-    const jamPulangSql = now.toISOString().slice(0, 19).replace('T', ' ');
+    const jamPulangSql = wib.dateTimeSql;
     await pool.query(
       'UPDATE absensi_guru SET jam_pulang = ?, lat_pulang = ?, lng_pulang = ?, jarak_pulang_meter = ? WHERE id = ?',
       [jamPulangSql, lat, lng, jarak, rows[0].id]
     );
 
     res.json({ success: true, message: `Absen pulang berhasil dicatat (${jarak}m dari lokasi)` });
+  })
+);
+
+app.post(
+  '/api/absensi-guru',
+  authMiddleware,
+  requireRole('owner', 'admin'),
+  asyncHandler(async (req, res) => {
+    const guru_id = Number(req.body.guru_id);
+    const tanggal = req.body.tanggal || getWibNow().dateStr;
+    const jam_datang = buildSqlDateTime(tanggal, req.body.jam_datang);
+    const jam_pulang = buildSqlDateTime(tanggal, req.body.jam_pulang);
+    const status_kehadiran = ['hadir', 'izin', 'sakit', 'alfa'].includes(req.body.status_kehadiran)
+      ? req.body.status_kehadiran
+      : 'hadir';
+    const status_kedisiplinan = req.body.status_kedisiplinan === 'terlambat' ? 'terlambat' : 'tepat_waktu';
+    const menit_terlambat = status_kedisiplinan === 'terlambat' ? Math.max(0, Number(req.body.menit_terlambat) || 0) : 0;
+    const catatan = sanitizeStr(req.body.catatan, 300);
+
+    if (!guru_id || !tanggal) {
+      return res.status(400).json({ success: false, message: 'Guru dan tanggal wajib diisi' });
+    }
+
+    const [dup] = await pool.query('SELECT id FROM absensi_guru WHERE guru_id = ? AND tanggal = ?', [guru_id, tanggal]);
+    if (dup.length > 0) {
+      return res.status(400).json({ success: false, message: 'Data absensi guru pada tanggal tersebut sudah ada' });
+    }
+
+    const [result] = await pool.query(
+      `INSERT INTO absensi_guru (guru_id, tanggal, jam_datang, jam_pulang, status_kehadiran, status_kedisiplinan, menit_terlambat, catatan)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [guru_id, tanggal, jam_datang, jam_pulang, status_kehadiran, status_kedisiplinan, menit_terlambat, catatan || null]
+    );
+
+    await writeLog(req.user, 'TAMBAH_ABSENSI_GURU', `Menambahkan absensi manual guru #${guru_id} tanggal ${tanggal}`);
+    res.status(201).json({ success: true, message: 'Data absensi guru berhasil ditambahkan', data: { id: result.insertId } });
+  })
+);
+
+app.put(
+  '/api/absensi-guru/:id',
+  authMiddleware,
+  requireRole('owner', 'admin'),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const [existing] = await pool.query('SELECT * FROM absensi_guru WHERE id = ?', [id]);
+    if (existing.length === 0) {
+      return res.status(404).json({ success: false, message: 'Data absensi guru tidak ditemukan' });
+    }
+    const cur = existing[0];
+    const tanggal = req.body.tanggal || String(cur.tanggal).slice(0, 10);
+    const jam_datang = req.body.jam_datang !== undefined ? buildSqlDateTime(tanggal, req.body.jam_datang) : cur.jam_datang;
+    const jam_pulang = req.body.jam_pulang !== undefined ? buildSqlDateTime(tanggal, req.body.jam_pulang) : cur.jam_pulang;
+    const status_kehadiran = ['hadir', 'izin', 'sakit', 'alfa'].includes(req.body.status_kehadiran)
+      ? req.body.status_kehadiran
+      : cur.status_kehadiran;
+    const status_kedisiplinan = ['tepat_waktu', 'terlambat'].includes(req.body.status_kedisiplinan)
+      ? req.body.status_kedisiplinan
+      : cur.status_kedisiplinan;
+    const menit_terlambat =
+      status_kedisiplinan === 'terlambat'
+        ? Math.max(0, Number(req.body.menit_terlambat !== undefined ? req.body.menit_terlambat : cur.menit_terlambat) || 0)
+        : 0;
+    const catatan = req.body.catatan !== undefined ? sanitizeStr(req.body.catatan, 300) : cur.catatan;
+
+    await pool.query(
+      `UPDATE absensi_guru
+       SET tanggal = ?, jam_datang = ?, jam_pulang = ?, status_kehadiran = ?, status_kedisiplinan = ?, menit_terlambat = ?, catatan = ?
+       WHERE id = ?`,
+      [tanggal, jam_datang, jam_pulang, status_kehadiran, status_kedisiplinan, menit_terlambat, catatan || null, id]
+    );
+
+    await writeLog(req.user, 'EDIT_ABSENSI_GURU', `Mengubah absensi guru #${cur.guru_id} tanggal ${tanggal}`);
+    res.json({ success: true, message: 'Data absensi guru berhasil diperbarui' });
+  })
+);
+
+app.delete(
+  '/api/absensi-guru/:id',
+  authMiddleware,
+  requireRole('owner', 'admin'),
+  asyncHandler(async (req, res) => {
+    await pool.query('DELETE FROM absensi_guru WHERE id = ?', [Number(req.params.id)]);
+    res.json({ success: true, message: 'Data absensi guru berhasil dihapus' });
   })
 );
 
