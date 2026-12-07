@@ -44,7 +44,7 @@ export async function generateKuitansiBlob(pembayaran, settings = {}, namaPeneri
   const contentWidth = width - padX * 2;
 
   const namaLembaga = (settings.nama_lembaga || 'RUMAH BELAJAR ANAK HEBAT').toUpperCase();
-  const alamatLembaga = settings.alamat_lembaga || 'Jl. Pendidikan No. 10, Magetan';
+  const alamatLembaga = settings.alamat_lembaga || 'Jln. Raya Tugaran No. 54 Cipanas - Cianjur, Jawa Barat';
   const waLembaga = settings.no_hp_lembaga || '0878-6836-5496';
 
   const namaBulan = pembayaran.bulan ? NAMA_BULAN[Number(pembayaran.bulan) - 1] : '';

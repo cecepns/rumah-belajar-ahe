@@ -137,7 +137,7 @@ export function KuitansiModal({ open, onClose, pembayaran, settings = {} }) {
               {settings.nama_lembaga || 'RUMAH BELAJAR ANAK HEBAT'}
             </h4>
             <p className="text-xs text-slate-600 mt-1">
-              {settings.alamat_lembaga || 'Jl. Pendidikan No. 10, Magetan'}
+              {settings.alamat_lembaga || 'Jln. Raya Tugaran No. 54 Cipanas - Cianjur, Jawa Barat'}
             </p>
             <p className="text-xs text-slate-600">
               WA: {settings.no_hp_lembaga || '0878-6836-5496'}

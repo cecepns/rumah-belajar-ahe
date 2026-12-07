@@ -155,8 +155,12 @@ export function LandingPromoPage() {
   }, [data.foto_kegiatan, selectedKategoriFoto]);
 
   const dashboardPath = user?.role === 'guru' ? '/guru/absensi' : user?.role === 'ortu' ? '/ortu' : '/dashboard';
+  const waAdminNumber = lembaga.no_hp_lembaga || '6287821562185';
+  const displayWaNumber = String(waAdminNumber).startsWith('62')
+    ? `0${String(waAdminNumber).slice(2)}`
+    : waAdminNumber;
   const waAdminUrl = buildWhatsAppUrl(
-    lembaga.no_hp_lembaga || '6287868365496',
+    waAdminNumber,
     `Assalamu'alaikum Admin ${lembaga.nama_lembaga || 'Rumah Belajar Anak Hebat'}, saya ingin bertanya seputar program belajar dan pendaftaran siswa baru.`
   );
 
@@ -348,11 +352,15 @@ export function LandingPromoPage() {
                 <div className="space-y-2.5 text-xs sm:text-sm text-pink-50 pt-1">
                   <div className="flex items-start gap-2.5">
                     <MapPin className="w-4 h-4 text-pink-200 shrink-0 mt-0.5" />
-                    <span>{lembaga.alamat_lembaga || 'Lokasi Rumah Belajar Anak Hebat'}</span>
+                    <span>{lembaga.alamat_lembaga || 'Jln. Raya Tugaran No. 54 Cipanas - Cianjur, Jawa Barat'}</span>
                   </div>
                   <div className="flex items-start gap-2.5">
                     <Clock className="w-4 h-4 text-pink-200 shrink-0 mt-0.5" />
                     <span>{lembaga.jam_operasional || 'Senin - Sabtu, 08.00 - 17.30 WIB'}</span>
+                  </div>
+                  <div className="flex items-start gap-2.5">
+                    <MessageCircle className="w-4 h-4 text-emerald-300 shrink-0 mt-0.5" />
+                    <span>CS / Admin WA: <strong>{displayWaNumber}</strong></span>
                   </div>
                 </div>
               </div>
@@ -713,12 +721,12 @@ export function LandingPromoPage() {
             <img src="/logo.jpeg" alt="Logo AHE" className="w-9 h-9 rounded-xl object-cover bg-white" />
             <div>
               <p className="font-extrabold text-white text-sm">{lembaga.nama_lembaga || 'Rumah Belajar Anak Hebat'}</p>
-              <p className="text-pink-200/80">{lembaga.alamat_lembaga}</p>
+              <p className="text-pink-200/80">{lembaga.alamat_lembaga || 'Jln. Raya Tugaran No. 54 Cipanas - Cianjur, Jawa Barat'}</p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-4">
             <a href={waAdminUrl} target="_blank" rel="noreferrer" className="text-emerald-300 hover:text-emerald-200 font-bold">
-              WhatsApp Admin
+              WhatsApp Admin ({displayWaNumber})
             </a>
             <Link to={user ? dashboardPath : '/login'} className="text-pink-200 hover:text-white font-bold">
               {user ? 'Ke Dashboard Admin' : 'Portal Admin / Guru / Ortu'}

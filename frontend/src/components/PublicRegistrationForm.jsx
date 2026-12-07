@@ -163,7 +163,7 @@ export function PublicRegistrationForm({ pakets = [], lembaga = {}, preselectedP
     }
   };
 
-  const waAdminPhone = lembaga?.no_hp_lembaga || '6287868365496';
+  const waAdminPhone = lembaga?.no_hp_lembaga || '6287821562185';
 
   if (submittedResult) {
     const programText = Array.isArray(submittedResult.program_diikuti)
@@ -277,7 +277,7 @@ export function PublicRegistrationForm({ pakets = [], lembaga = {}, preselectedP
             <input
               type="text"
               className={inputClass}
-              placeholder="Contoh: Magetan"
+              placeholder="Contoh: Cianjur"
               value={form.tempat_lahir}
               onChange={(e) => setForm((f) => ({ ...f, tempat_lahir: e.target.value }))}
             />

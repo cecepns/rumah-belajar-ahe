@@ -11,7 +11,7 @@ function escapeHtml(str) {
 function getKopSuratHtml(settings = {}) {
   const logoUrl = `${window.location.origin}/logo.jpeg`;
   const nama = escapeHtml(settings.nama_lembaga || 'RUMAH BELAJAR ANAK HEBAT').toUpperCase();
-  const alamat = escapeHtml(settings.alamat_lembaga || 'Jl. Pendidikan No. 10, Magetan');
+  const alamat = escapeHtml(settings.alamat_lembaga || 'Jln. Raya Tugaran No. 54 Cipanas - Cianjur, Jawa Barat');
   const wa = escapeHtml(settings.no_hp_lembaga || '0878-6836-5496');
 
   return `

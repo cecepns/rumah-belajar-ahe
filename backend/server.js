@@ -306,6 +306,19 @@ function ensureSchemaUpToDate() {
       await ensureColumnsExist('pendaftaran_siswa', [
         { name: 'frekuensi_pertemuan', definition: '`frekuensi_pertemuan` VARCHAR(40) NULL AFTER `program_diikuti`' },
       ]);
+
+      await pool.query(
+        `UPDATE pengaturan_sistem
+         SET nilai = 'Jln. Raya Tugaran No. 54 Cipanas - Cianjur, Jawa Barat'
+         WHERE kunci = 'alamat_lembaga'
+           AND (nilai IS NULL OR nilai = '' OR nilai IN ('Jl. Pendidikan No. 10, Magetan', 'Magetan, Jawa Timur'))`
+      );
+      await pool.query(
+        `UPDATE pengaturan_sistem
+         SET nilai = '6287821562185'
+         WHERE kunci = 'no_hp_lembaga'
+           AND (nilai IS NULL OR nilai = '' OR nilai = '6287868365496')`
+      );
     } catch (err) {
       console.error('[Auto-Migration Warning]', err.message);
     }
@@ -5399,8 +5412,8 @@ app.get(
       data: {
         lembaga: {
           nama_lembaga: settings.nama_lembaga || 'Rumah Belajar Anak Hebat',
-          alamat_lembaga: settings.alamat_lembaga || 'Magetan, Jawa Timur',
-          no_hp_lembaga: settings.no_hp_lembaga || '6287868365496',
+          alamat_lembaga: settings.alamat_lembaga || 'Jln. Raya Tugaran No. 54 Cipanas - Cianjur, Jawa Barat',
+          no_hp_lembaga: settings.no_hp_lembaga || '6287821562185',
           tagline_lembaga: settings.tagline_lembaga || 'Belajar Nyaman, Ceria, dan Terarah dari TK hingga SMA',
           tentang_lembaga:
             settings.tentang_lembaga ||

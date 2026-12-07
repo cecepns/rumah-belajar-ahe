@@ -754,8 +754,8 @@ INSERT INTO `transaksi_modul` (`modul_id`, `siswa_id`, `jenis`, `jumlah`, `total
 
 INSERT INTO `pengaturan_sistem` (`kunci`, `nilai`, `deskripsi`) VALUES
 ('nama_lembaga', 'Rumah Belajar Anak Hebat', 'Nama lembaga bimbel'),
-('alamat_lembaga', 'Jl. Pendidikan No. 10, Magetan', 'Alamat lengkap lembaga'),
-('no_hp_lembaga', '6287868365496', 'Nomor WhatsApp resmi admin lembaga'),
+('alamat_lembaga', 'Jln. Raya Tugaran No. 54 Cipanas - Cianjur, Jawa Barat', 'Alamat lengkap lembaga'),
+('no_hp_lembaga', '6287821562185', 'Nomor WhatsApp resmi admin lembaga'),
 ('lokasi_lat', '-7.651234', 'Latitude titik pusat absensi GPS guru'),
 ('lokasi_lng', '111.331234', 'Longitude titik pusat absensi GPS guru'),
 ('radius_meter', '150', 'Radius maksimal absensi guru dalam meter'),
