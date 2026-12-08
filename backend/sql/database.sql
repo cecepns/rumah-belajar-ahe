@@ -152,6 +152,8 @@ CREATE TABLE `siswa` (
   `tanggal_mulai` DATE NOT NULL,
   `tanggal_jatuh_tempo` TINYINT NOT NULL DEFAULT 10,
   `spp_nominal` DECIMAL(12,2) NOT NULL DEFAULT 250000.00,
+  `paket_durasi_bulan` TINYINT NOT NULL DEFAULT 1,
+  `tanggal_jatuh_tempo_berikutnya` DATE NULL,
   `foto` VARCHAR(255) NULL,
   `status` ENUM('aktif', 'nonaktif', 'cuti', 'lulus') NOT NULL DEFAULT 'aktif',
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,

@@ -15,6 +15,28 @@ import { API_ENDPOINTS } from '@/utils/endpoints';
 import { getErrorMessage, requestDelete, requestGet, requestPost, requestPut } from '@/utils/request';
 import { formatRupiah, formatTanggal } from '@/utils/format';
 
+const PAKET_DURASI_OPTIONS = [
+  { value: '1', label: '1 Bulan (Bulanan)' },
+  { value: '3', label: 'Paket 3 Bulan' },
+  { value: '6', label: 'Paket 6 Bulan' },
+  { value: '12', label: 'Paket 12 Bulan' },
+];
+
+function computeNextDueDate(tanggalMulai, durasiBulan, dueDay) {
+  const durasi = Number(durasiBulan) || 1;
+  if (!tanggalMulai || durasi <= 1) return '';
+  const parts = String(tanggalMulai).slice(0, 10).split('-').map((n) => parseInt(n, 10));
+  const [y, m, d] = parts;
+  if (!y || !m) return '';
+  const totalMonths = y * 12 + (m - 1) + durasi;
+  const targetYear = Math.floor(totalMonths / 12);
+  const targetMonth = (totalMonths % 12) + 1;
+  const lastDay = new Date(targetYear, targetMonth, 0).getDate();
+  const parsedDue = parseInt(dueDay, 10);
+  const day = Math.min(Number.isFinite(parsedDue) && parsedDue >= 1 ? Math.min(31, parsedDue) : d || 10, lastDay);
+  return `${targetYear}-${String(targetMonth).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
 const INITIAL_FORM = {
   nama_siswa: '',
   nama_panggilan: '',
@@ -37,6 +59,8 @@ const INITIAL_FORM = {
   alamat: '',
   tanggal_mulai: new Date().toISOString().slice(0, 10),
   tanggal_jatuh_tempo: new Date().getDate(),
+  paket_durasi_bulan: '1',
+  tanggal_jatuh_tempo_berikutnya: '',
   spp_nominal: '',
   status: 'aktif',
 };
@@ -140,8 +164,12 @@ export function SiswaPage() {
       pernah_les: row.pernah_les || '',
       sumber_info: row.sumber_info || '',
       alamat: row.alamat || '',
-      tanggal_mulai: row.tanggal_mulai || '',
+      tanggal_mulai: row.tanggal_mulai ? String(row.tanggal_mulai).slice(0, 10) : '',
       tanggal_jatuh_tempo: row.tanggal_jatuh_tempo || 10,
+      paket_durasi_bulan: String(row.paket_durasi_bulan || 1),
+      tanggal_jatuh_tempo_berikutnya: row.tanggal_jatuh_tempo_berikutnya
+        ? String(row.tanggal_jatuh_tempo_berikutnya).slice(0, 10)
+        : '',
       spp_nominal: row.spp_nominal || '',
       status: row.status || 'aktif',
     });
@@ -225,8 +253,20 @@ export function SiswaPage() {
       label: 'SPP & Jatuh Tempo',
       render: (r) => (
         <div>
-          <p className="font-semibold text-slate-900 tabular-nums">{formatRupiah(r.spp_nominal)}</p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <p className="font-semibold text-slate-900 tabular-nums">{formatRupiah(r.spp_nominal)}</p>
+            {Number(r.paket_durasi_bulan) > 1 && (
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                Paket {r.paket_durasi_bulan} Bln
+              </span>
+            )}
+          </div>
           <p className="text-xs text-slate-500">Setiap tgl {r.tanggal_jatuh_tempo} • Mulai {formatTanggal(r.tanggal_mulai)}</p>
+          {Number(r.paket_durasi_bulan) > 1 && r.tanggal_jatuh_tempo_berikutnya && (
+            <p className="text-[11px] font-medium text-emerald-700 mt-0.5">
+              Tagihan berikutnya: {formatTanggal(r.tanggal_jatuh_tempo_berikutnya)}
+            </p>
+          )}
         </div>
       ),
     },
@@ -490,21 +530,63 @@ export function SiswaPage() {
                 value={form.tanggal_mulai}
                 required
                 onChange={(val) => {
-                  const day = val ? Math.min(28, Math.max(1, parseInt(val.split('-')[2], 10) || 10)) : 10;
-                  setForm((f) => ({ ...f, tanggal_mulai: val, tanggal_jatuh_tempo: day }));
+                  const day = val ? Math.min(31, Math.max(1, parseInt(val.split('-')[2], 10) || 10)) : 10;
+                  setForm((f) => ({
+                    ...f,
+                    tanggal_mulai: val,
+                    tanggal_jatuh_tempo: day,
+                    tanggal_jatuh_tempo_berikutnya:
+                      Number(f.paket_durasi_bulan) > 1 ? computeNextDueDate(val, f.paket_durasi_bulan, day) : '',
+                  }));
                 }}
               />
             </FormField>
-            <FormField label="Tanggal Jatuh Tempo SPP (Tiap Bulan)">
+            <FormField label="Tanggal Jatuh Tempo SPP (Tgl 1–31)">
               <input
                 type="number"
                 min={1}
-                max={28}
+                max={31}
                 className={inputClass}
                 value={form.tanggal_jatuh_tempo}
-                onChange={(e) => setForm((f) => ({ ...f, tanggal_jatuh_tempo: e.target.value }))}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setForm((f) => ({
+                    ...f,
+                    tanggal_jatuh_tempo: val,
+                    tanggal_jatuh_tempo_berikutnya:
+                      Number(f.paket_durasi_bulan) > 1
+                        ? computeNextDueDate(f.tanggal_mulai, f.paket_durasi_bulan, val)
+                        : '',
+                  }));
+                }}
               />
             </FormField>
+            <FormField label="Paket Pembayaran SPP" required>
+              <AppSelect
+                value={String(form.paket_durasi_bulan || '1')}
+                options={PAKET_DURASI_OPTIONS}
+                onChange={(val) => {
+                  const durasi = Number(val) || 1;
+                  setForm((f) => ({
+                    ...f,
+                    paket_durasi_bulan: val,
+                    tanggal_jatuh_tempo_berikutnya:
+                      durasi > 1 ? computeNextDueDate(f.tanggal_mulai, durasi, f.tanggal_jatuh_tempo) : '',
+                  }));
+                }}
+              />
+            </FormField>
+            {Number(form.paket_durasi_bulan) > 1 && (
+              <FormField
+                label="Jatuh Tempo Berikutnya (Setelah Paket Habis)"
+                hint={`Otomatis ${form.paket_durasi_bulan} bulan dari tanggal mulai; siswa tidak masuk tagihan bulanan sebelum bulan ini.`}
+              >
+                <AppDatePicker
+                  value={form.tanggal_jatuh_tempo_berikutnya}
+                  onChange={(val) => setForm((f) => ({ ...f, tanggal_jatuh_tempo_berikutnya: val }))}
+                />
+              </FormField>
+            )}
             <FormField label="Nominal SPP Bulanan (Rp)" required>
               <input
                 type="number"

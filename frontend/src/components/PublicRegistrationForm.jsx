@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import toast from 'react-hot-toast';
-import { CheckCircle2, MessageCircle, Printer, Send, UserCheck } from 'lucide-react';
+import { MessageCircle, Printer, Send, UserCheck } from 'lucide-react';
 import { API_ENDPOINTS } from '@/utils/endpoints';
 import { getErrorMessage, requestPost } from '@/utils/request';
-import { buildWhatsAppUrl, formatRupiah } from '@/utils/format';
+import { buildWhatsAppUrl } from '@/utils/format';
 import { printFormulirPendaftaran } from '@/utils/printReport';
 import { AppDatePicker } from '@/components/AppDatePicker';
 import { AppSelect } from '@/components/AppSelect';
@@ -69,41 +69,10 @@ const createInitialForm = () => ({
   tanggal_ttd: new Date().toISOString().slice(0, 10),
 });
 
-export function PublicRegistrationForm({ pakets = [], lembaga = {}, preselectedProgram = null, preselectedPaket = null }) {
+export function PublicRegistrationForm({ lembaga = {} }) {
   const [form, setForm] = useState(createInitialForm);
   const [submitting, setSubmitting] = useState(false);
   const [submittedResult, setSubmittedResult] = useState(null);
-
-  useEffect(() => {
-    if (!preselectedProgram) return;
-    const label = typeof preselectedProgram === 'string' ? preselectedProgram : preselectedProgram.label;
-    const frekuensi = typeof preselectedProgram === 'object' ? preselectedProgram.frekuensi : '';
-    const durasi = typeof preselectedProgram === 'object' ? preselectedProgram.durasi : '';
-    if (!label) return;
-    setSubmittedResult(null);
-    setForm((f) => ({
-      ...f,
-      program_diikuti: f.program_diikuti.includes(label) ? f.program_diikuti : [...f.program_diikuti, label],
-      frekuensi_pertemuan: frekuensi || f.frekuensi_pertemuan,
-      paket_pembayaran: durasi && PAKET_DURASI_OPTIONS.includes(durasi) ? durasi : f.paket_pembayaran,
-    }));
-  }, [preselectedProgram]);
-
-  useEffect(() => {
-    if (!preselectedPaket) return;
-    setSubmittedResult(null);
-    const durasiLabel = `${preselectedPaket.durasi_bulan} Bulan`;
-    setForm((f) => ({
-      ...f,
-      paket_pembayaran: PAKET_DURASI_OPTIONS.includes(durasiLabel) ? durasiLabel : preselectedPaket.nama_paket,
-      paket_spp_id: preselectedPaket.id,
-    }));
-  }, [preselectedPaket]);
-
-  const selectedPaketDetail = useMemo(
-    () => pakets.find((p) => String(p.id) === String(form.paket_spp_id)) || null,
-    [pakets, form.paket_spp_id]
-  );
 
   const toggleProgramChoice = (label) => {
     setForm((f) => {
@@ -517,40 +486,6 @@ export function PublicRegistrationForm({ pakets = [], lembaga = {}, preselectedP
             );
           })}
         </div>
-
-        {pakets.length > 0 && (
-          <FormField label="Rincian Paket SPP yang Dipilih (Opsional)">
-            <AppSelect
-              value={form.paket_spp_id}
-              onChange={(val) => {
-                const found = pakets.find((x) => String(x.id) === String(val));
-                setForm((f) => ({
-                  ...f,
-                  paket_spp_id: val,
-                  paket_pembayaran: found ? `${found.durasi_bulan} Bulan` : f.paket_pembayaran,
-                }));
-              }}
-              options={[
-                { value: '', label: '-- Pilih detail paket biaya jika sudah sesuai --' },
-                ...pakets.map((pk) => ({
-                  value: pk.id,
-                  label: `${pk.nama_paket} (${pk.jenjang}) - ${formatRupiah(pk.total_paket_baru)}`,
-                })),
-              ]}
-            />
-            {selectedPaketDetail && (
-              <div className="mt-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex flex-wrap justify-between gap-2">
-                <span>
-                  <CheckCircle2 className="w-3.5 h-3.5 inline mr-1 text-emerald-600" />
-                  <strong>{selectedPaketDetail.nama_paket}</strong> ({selectedPaketDetail.jenjang}) • SPP{' '}
-                  {formatRupiah(selectedPaketDetail.harga_spp_paket)} + Daftar{' '}
-                  {formatRupiah(selectedPaketDetail.biaya_pendaftaran_default)}
-                </span>
-                <strong className="tabular-nums">Total: {formatRupiah(selectedPaketDetail.total_paket_baru)}</strong>
-              </div>
-            )}
-          </FormField>
-        )}
       </div>
 
       {/* E. Informasi Tambahan */}

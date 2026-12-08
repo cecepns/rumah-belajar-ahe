@@ -2,11 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   ArrowRight,
-  BookOpen,
   Camera,
   CheckCircle2,
   Clock,
-  GraduationCap,
   LogIn,
   MapPin,
   Menu,
@@ -19,30 +17,8 @@ import {
 import { useAuth } from '@/hooks/useAuth';
 import { API_ENDPOINTS } from '@/utils/endpoints';
 import { requestGet } from '@/utils/request';
-import { buildWhatsAppUrl, formatRupiah, formatTanggal, getAssetUrl } from '@/utils/format';
-import { getPaketTheme } from '@/utils/paketFlyerImage';
+import { buildWhatsAppUrl, formatTanggal, getAssetUrl } from '@/utils/format';
 import { PublicRegistrationForm } from '@/components/PublicRegistrationForm';
-import { ProgramPromoCard } from '@/components/ProgramPromoCard';
-
-function parsePlan(str) {
-  try {
-    const arr = JSON.parse(str || '[]');
-    return Array.isArray(arr) ? arr : [];
-  } catch {
-    return [];
-  }
-}
-
-function mapProgramToFormOption(program) {
-  const name = `${program?.nama_program || ''} ${program?.jenjang || ''}`.toLowerCase();
-  if (name.includes('inggris')) return 'Les Bahasa Inggris';
-  if (name.includes('matematika') && !name.includes('bimbel sd')) return 'Les Matematika';
-  if (name.includes('sma')) return 'Bimbel SMA';
-  if (name.includes('smp')) return 'Bimbel SMP';
-  if (name.includes('bimbel sd') || name.includes('sd (matematika') || program?.jenjang === 'SD') return 'Bimbel SD';
-  if (name.includes('bimbel tk') || program?.jenjang === 'TK') return 'Bimbel TK';
-  return 'Les Baca AHE';
-}
 
 export function LandingPromoPage() {
   const { user } = useAuth();
@@ -57,12 +33,8 @@ export function LandingPromoPage() {
   });
   const [loading, setLoading] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [selectedJenjang, setSelectedJenjang] = useState('');
   const [selectedKategoriFoto, setSelectedKategoriFoto] = useState('');
   const [lightboxPhoto, setLightboxPhoto] = useState(null);
-
-  const [preselectedProgram, setPreselectedProgram] = useState(null);
-  const [preselectedPaket, setPreselectedPaket] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -103,21 +75,6 @@ export function LandingPromoPage() {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
   };
 
-  const handleChooseProgram = (prog, frekuensi = '', durasi = '') => {
-    setPreselectedProgram({
-      label: mapProgramToFormOption(prog),
-      frekuensi,
-      durasi,
-      _ts: Date.now(),
-    });
-    scrollToSection('formulir-pendaftaran');
-  };
-
-  const handleChoosePaket = (pkt) => {
-    setPreselectedPaket({ ...pkt, _ts: Date.now() });
-    scrollToSection('formulir-pendaftaran');
-  };
-
   const lembaga = data.lembaga || {};
   const keunggulanList = useMemo(() => {
     return String(lembaga.keunggulan_lembaga || '')
@@ -125,23 +82,6 @@ export function LandingPromoPage() {
       .map((s) => s.trim())
       .filter(Boolean);
   }, [lembaga.keunggulan_lembaga]);
-
-  const jenjangOptions = useMemo(() => {
-    const set = new Set();
-    (data.programs || []).forEach((p) => p.jenjang && set.add(p.jenjang));
-    (data.pakets || []).forEach((p) => p.jenjang && set.add(p.jenjang));
-    return Array.from(set);
-  }, [data.programs, data.pakets]);
-
-  const filteredPrograms = useMemo(() => {
-    if (!selectedJenjang) return data.programs || [];
-    return (data.programs || []).filter((p) => p.jenjang === selectedJenjang);
-  }, [data.programs, selectedJenjang]);
-
-  const filteredPakets = useMemo(() => {
-    if (!selectedJenjang) return data.pakets || [];
-    return (data.pakets || []).filter((p) => p.jenjang === selectedJenjang);
-  }, [data.pakets, selectedJenjang]);
 
   const fotoCategories = useMemo(() => {
     const set = new Set();
@@ -175,7 +115,7 @@ export function LandingPromoPage() {
               <p className="text-sm sm:text-base font-extrabold text-slate-900 truncate tracking-tight">
                 {lembaga.nama_lembaga || 'Rumah Belajar Anak Hebat'}
               </p>
-              <p className="text-[11px] font-semibold text-[#7C1248] truncate">Info Program, Biaya &amp; Pendaftaran</p>
+              <p className="text-[11px] font-semibold text-[#7C1248] truncate">Profil Lembaga, Kegiatan &amp; Pendaftaran</p>
             </div>
           </Link>
 
@@ -183,9 +123,6 @@ export function LandingPromoPage() {
           <nav className="hidden md:flex items-center gap-6 text-sm font-semibold text-slate-600">
             <button type="button" onClick={() => scrollToSection('tentang')} className="hover:text-[#7C1248] transition-colors">
               Tentang Kami
-            </button>
-            <button type="button" onClick={() => scrollToSection('program-biaya')} className="hover:text-[#7C1248] transition-colors">
-              Program &amp; Biaya
             </button>
             <button type="button" onClick={() => scrollToSection('foto-kegiatan')} className="hover:text-[#7C1248] transition-colors">
               Foto Kegiatan
@@ -228,7 +165,6 @@ export function LandingPromoPage() {
           <div className="md:hidden border-t border-slate-100 bg-white px-4 py-4 space-y-2 shadow-lg">
             {[
               { id: 'tentang', label: 'Tentang Kami' },
-              { id: 'program-biaya', label: 'Program & Paket Biaya' },
               { id: 'foto-kegiatan', label: 'Foto Kegiatan' },
               { id: 'formulir-pendaftaran', label: 'Formulir Pendaftaran' },
             ].map((item) => (
@@ -307,10 +243,10 @@ export function LandingPromoPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => scrollToSection('program-biaya')}
+                  onClick={() => scrollToSection('foto-kegiatan')}
                   className="inline-flex items-center gap-2 px-5 py-3.5 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/25 text-white text-sm font-bold transition-colors"
                 >
-                  Lihat Program &amp; Biaya
+                  Lihat Foto Kegiatan
                 </button>
                 <a
                   href={waAdminUrl}
@@ -340,8 +276,8 @@ export function LandingPromoPage() {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div className="bg-white/10 rounded-2xl p-3.5 border border-white/10">
-                    <p className="text-2xl font-extrabold text-amber-300 tabular-nums">{data.programs?.length || 6}+</p>
-                    <p className="text-xs text-pink-100 mt-0.5 font-medium">Program Belajar</p>
+                    <p className="text-2xl font-extrabold text-amber-300 tabular-nums">TK – SMA</p>
+                    <p className="text-xs text-pink-100 mt-0.5 font-medium">Jenjang Pendampingan</p>
                   </div>
                   <div className="bg-white/10 rounded-2xl p-3.5 border border-white/10">
                     <p className="text-2xl font-extrabold text-emerald-300 tabular-nums">5 - 8</p>
@@ -366,201 +302,6 @@ export function LandingPromoPage() {
               </div>
             </div>
           </div>
-        </div>
-      </section>
-
-      {/* Program Belajar & Paket Biaya */}
-      <section id="program-biaya" className="py-12 sm:py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full space-y-12">
-        {/* Filter Jenjang */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div>
-            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#7C1248]">
-              <BookOpen className="w-4 h-4" />
-              Program Belajar &amp; Rincian Biaya
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">
-              Pilihan Program &amp; Paket SPP
-            </h2>
-            <p className="text-sm text-slate-500 mt-1">
-              Pilih program dan paket belajar sesuai jenjang Ananda. Klik tombol daftar untuk mengisi formulir otomatis.
-            </p>
-          </div>
-
-          {jenjangOptions.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => setSelectedJenjang('')}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors ${
-                  selectedJenjang === ''
-                    ? 'bg-[#7C1248] text-white border-[#7C1248]'
-                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                }`}
-              >
-                Semua Jenjang
-              </button>
-              {jenjangOptions.map((j) => (
-                <button
-                  key={j}
-                  type="button"
-                  onClick={() => setSelectedJenjang(j)}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors ${
-                    selectedJenjang === j
-                      ? 'bg-[#7C1248] text-white border-[#7C1248]'
-                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                  }`}
-                >
-                  {j}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Program Cards */}
-        <div>
-          <h3 className="text-lg font-extrabold text-slate-900 mb-4 flex items-center gap-2">
-            <GraduationCap className="w-5 h-5 text-[#7C1248]" />
-            Daftar Program Belajar Reguler
-          </h3>
-
-          {loading ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="h-52 rounded-2xl bg-slate-200/70 animate-pulse" />
-              ))}
-            </div>
-          ) : filteredPrograms.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">
-              Belum ada program untuk filter jenjang ini.
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              {filteredPrograms.map((prog) => (
-                <ProgramPromoCard key={prog.id} prog={prog} onSelect={handleChooseProgram} />
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Paket SPP Cards */}
-        <div>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-            <h3 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-[#7C1248]" />
-              Paket SPP Hemat (1, 3, 6 &amp; 12 Bulan)
-            </h3>
-            <span className="text-xs font-semibold text-slate-500">
-              Sudah termasuk komponen diskon SPP &amp; opsi cicilan bertahap
-            </span>
-          </div>
-
-          {loading ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
-              {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="h-80 rounded-2xl bg-slate-200/70 animate-pulse" />
-              ))}
-            </div>
-          ) : filteredPakets.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">
-              Belum ada paket SPP aktif untuk filter ini.
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
-              {filteredPakets.map((p) => {
-                const plan = parsePlan(p.rencana_cicilan_default);
-                const normalTotal =
-                  Number(p.spp_normal_per_bulan) * Number(p.durasi_bulan) + Number(p.biaya_pendaftaran_default);
-                const savings = Math.max(0, normalTotal - Number(p.total_paket_baru));
-                const theme = getPaketTheme(p.durasi_bulan);
-
-                return (
-                  <div
-                    key={p.id}
-                    className={`bg-white rounded-2xl border-2 ${theme.borderTailwind} shadow-sm overflow-hidden flex flex-col justify-between transition-transform hover:-translate-y-0.5`}
-                  >
-                    <div>
-                      <div className={`bg-gradient-to-r ${theme.headerTailwind} px-5 py-4 text-white`}>
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-white/85">
-                          {p.jenjang || 'TK-SD'} • {p.badge || `Program ${p.durasi_bulan} Bulan`}
-                        </p>
-                        <h4 className="text-xl font-extrabold mt-0.5 tracking-tight">{p.nama_paket}</h4>
-                      </div>
-
-                      <div className="p-5">
-                        <div className="text-center pb-4 border-b border-dashed border-slate-200">
-                          {savings > 0 && (
-                            <p className="text-xs text-slate-400 line-through tabular-nums">{formatRupiah(normalTotal)}</p>
-                          )}
-                          <p className={`text-3xl font-extrabold tabular-nums mt-0.5 ${theme.priceTailwind}`}>
-                            {formatRupiah(p.total_paket_baru)}
-                          </p>
-                          {savings > 0 && (
-                            <span className="inline-block mt-1.5 px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 text-[11px] font-bold border border-rose-200 tabular-nums">
-                              Hemat {formatRupiah(savings)} ({p.diskon_spp_persen}% SPP)
-                            </span>
-                          )}
-                        </div>
-
-                        <ul className="mt-4 space-y-2 text-xs text-slate-700">
-                          <li className="flex items-start gap-2">
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                            <span>
-                              SPP {p.durasi_bulan} bln:{' '}
-                              <strong className="tabular-nums">{formatRupiah(p.harga_spp_paket)}</strong>
-                            </span>
-                          </li>
-                          <li className="flex items-start gap-2">
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                            <span>
-                              Pendaftaran + Media Belajar:{' '}
-                              <strong className="tabular-nums">{formatRupiah(p.biaya_pendaftaran_default)}</strong>
-                            </span>
-                          </li>
-                          {p.keterangan && (
-                            <li className="flex items-start gap-2">
-                              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                              <span className="whitespace-pre-line">{p.keterangan}</span>
-                            </li>
-                          )}
-                        </ul>
-
-                        <div className={`mt-4 rounded-xl border p-3 ${theme.softTailwind}`}>
-                          <p className="text-[11px] font-extrabold text-slate-800 uppercase text-center mb-2">
-                            {Number(p.maks_cicilan) > 1
-                              ? `Bisa Dicicil ${p.maks_cicilan}x`
-                              : 'Pembayaran 1 Kali (Lunas)'}
-                          </p>
-                          {plan.length > 1 ? (
-                            <div className={`grid gap-1.5 ${plan.length >= 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
-                              {plan.map((amt, idx) => (
-                                <div key={idx} className="bg-white rounded-lg border border-slate-200/80 px-2 py-1.5 text-center">
-                                  <p className="text-[10px] text-slate-500 font-semibold">Cicilan {idx + 1}</p>
-                                  <p className="text-xs font-extrabold text-slate-900 tabular-nums">{formatRupiah(amt)}</p>
-                                </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <p className="text-center text-xs font-semibold text-slate-600">Sekali bayar lunas • Praktis</p>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="px-5 pb-5">
-                      <button
-                        type="button"
-                        onClick={() => handleChoosePaket(p)}
-                        className="w-full py-2.5 px-4 rounded-xl bg-[#7C1248] hover:bg-[#640D39] text-white text-xs font-extrabold transition-colors"
-                      >
-                        Daftar Paket Ini
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
         </div>
       </section>
 
@@ -704,13 +445,7 @@ export function LandingPromoPage() {
             </p>
           </div>
 
-          <PublicRegistrationForm
-            pakets={data.pakets || []}
-            programs={data.programs || []}
-            lembaga={lembaga}
-            preselectedProgram={preselectedProgram}
-            preselectedPaket={preselectedPaket}
-          />
+          <PublicRegistrationForm lembaga={lembaga} />
         </div>
       </section>
 

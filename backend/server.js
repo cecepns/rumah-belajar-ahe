@@ -351,6 +351,11 @@ function ensureSchemaUpToDate() {
          WHERE kunci = 'no_hp_lembaga'
            AND (nilai IS NULL OR nilai = '' OR nilai = '6287868365496')`
       );
+
+      await ensureColumnsExist('siswa', [
+        { name: 'paket_durasi_bulan', definition: '`paket_durasi_bulan` TINYINT NOT NULL DEFAULT 1 AFTER `spp_nominal`' },
+        { name: 'tanggal_jatuh_tempo_berikutnya', definition: '`tanggal_jatuh_tempo_berikutnya` DATE NULL AFTER `paket_durasi_bulan`' },
+      ]);
     } catch (err) {
       console.error('[Auto-Migration Warning]', err.message);
     }
@@ -817,6 +822,38 @@ app.get(
 // =====================================================================
 // MASTER DATA: SISWA
 // =====================================================================
+const VALID_PAKET_DURASI = [1, 3, 6, 12];
+
+function normalizeDueDay(val, fallback = 10) {
+  const parsed = parseInt(val, 10);
+  if (!Number.isFinite(parsed) || parsed < 1) return Math.min(31, Math.max(1, parseInt(fallback, 10) || 10));
+  return Math.min(31, parsed);
+}
+
+function normalizePaketDurasi(val, fallback = 1) {
+  const parsed = parseInt(val, 10);
+  return VALID_PAKET_DURASI.includes(parsed) ? parsed : fallback;
+}
+
+function parsePaketDurasiFromLabel(label) {
+  if (!label) return 1;
+  const match = String(label).match(/(12|6|3|1)/);
+  return match ? normalizePaketDurasi(match[1], 1) : 1;
+}
+
+function computeNextDueDateSql(tanggalMulaiStr, durasiBulan, dueDay) {
+  if (!tanggalMulaiStr || Number(durasiBulan) <= 1) return null;
+  const parts = String(tanggalMulaiStr).slice(0, 10).split('-').map((n) => parseInt(n, 10));
+  const [y, m, d] = parts;
+  if (!y || !m) return null;
+  const totalMonths = y * 12 + (m - 1) + Number(durasiBulan);
+  const targetYear = Math.floor(totalMonths / 12);
+  const targetMonth = (totalMonths % 12) + 1;
+  const lastDayOfTargetMonth = new Date(targetYear, targetMonth, 0).getDate();
+  const clampedDay = Math.min(normalizeDueDay(dueDay, d || 10), lastDayOfTargetMonth);
+  return `${targetYear}-${String(targetMonth).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
+}
+
 app.get(
   '/api/siswa',
   authMiddleware,
@@ -890,8 +927,12 @@ app.post(
     const kelas_sekolah = sanitizeStr(req.body.kelas_sekolah, 40);
     const anak_ke = sanitizeStr(req.body.anak_ke, 20);
     const tanggal_mulai = req.body.tanggal_mulai || new Date().toISOString().slice(0, 10);
-    const dayFromStart = Math.min(28, Math.max(1, parseInt(tanggal_mulai.split('-')[2], 10) || 10));
-    const tanggal_jatuh_tempo = Number(req.body.tanggal_jatuh_tempo) || dayFromStart;
+    const dayFromStart = normalizeDueDay(String(tanggal_mulai).split('-')[2], 10);
+    const tanggal_jatuh_tempo = normalizeDueDay(req.body.tanggal_jatuh_tempo, dayFromStart);
+    const paket_durasi_bulan = normalizePaketDurasi(req.body.paket_durasi_bulan, 1);
+    const rawNextDue = req.body.tanggal_jatuh_tempo_berikutnya ? String(req.body.tanggal_jatuh_tempo_berikutnya).slice(0, 10) : '';
+    const tanggal_jatuh_tempo_berikutnya =
+      paket_durasi_bulan > 1 ? rawNextDue || computeNextDueDateSql(tanggal_mulai, paket_durasi_bulan, tanggal_jatuh_tempo) : null;
     const status = ['aktif', 'nonaktif', 'cuti', 'lulus'].includes(req.body.status) ? req.body.status : 'aktif';
 
     if (!nama_siswa || !program_id || !nama_ortu || !no_hp_ortu) {
@@ -931,8 +972,8 @@ app.post(
 
     const [result] = await pool.query(
       `INSERT INTO siswa
-       (nis, nama_siswa, nama_panggilan, tempat_lahir, tanggal_lahir, jenis_kelamin, program_id, kelas_id, ortu_user_id, nama_ortu, nama_ayah, nama_ibu, no_hp_ortu, pekerjaan_ortu, pernah_les, sumber_info, alamat, sekolah_asal, kelas_sekolah, anak_ke, tanggal_mulai, tanggal_jatuh_tempo, spp_nominal, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (nis, nama_siswa, nama_panggilan, tempat_lahir, tanggal_lahir, jenis_kelamin, program_id, kelas_id, ortu_user_id, nama_ortu, nama_ayah, nama_ibu, no_hp_ortu, pekerjaan_ortu, pernah_les, sumber_info, alamat, sekolah_asal, kelas_sekolah, anak_ke, tanggal_mulai, tanggal_jatuh_tempo, spp_nominal, paket_durasi_bulan, tanggal_jatuh_tempo_berikutnya, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         nis,
         nama_siswa,
@@ -957,6 +998,8 @@ app.post(
         tanggal_mulai,
         tanggal_jatuh_tempo,
         spp_nominal,
+        paket_durasi_bulan,
+        tanggal_jatuh_tempo_berikutnya,
         status,
       ]
     );
@@ -1004,8 +1047,20 @@ app.put(
     const kelas_sekolah = sanitizeStr(req.body.kelas_sekolah, 40);
     const anak_ke = sanitizeStr(req.body.anak_ke, 20);
     const tanggal_mulai = req.body.tanggal_mulai || existing[0].tanggal_mulai;
-    const tanggal_jatuh_tempo = Number(req.body.tanggal_jatuh_tempo) || existing[0].tanggal_jatuh_tempo;
+    const tanggal_jatuh_tempo = normalizeDueDay(req.body.tanggal_jatuh_tempo, existing[0].tanggal_jatuh_tempo || 10);
     const spp_nominal = Number(req.body.spp_nominal) || Number(existing[0].spp_nominal);
+    const paket_durasi_bulan =
+      req.body.paket_durasi_bulan !== undefined
+        ? normalizePaketDurasi(req.body.paket_durasi_bulan, 1)
+        : normalizePaketDurasi(existing[0].paket_durasi_bulan, 1);
+    const rawNextDue =
+      req.body.tanggal_jatuh_tempo_berikutnya !== undefined
+        ? String(req.body.tanggal_jatuh_tempo_berikutnya || '').slice(0, 10)
+        : existing[0].tanggal_jatuh_tempo_berikutnya
+        ? String(existing[0].tanggal_jatuh_tempo_berikutnya).slice(0, 10)
+        : '';
+    const tanggal_jatuh_tempo_berikutnya =
+      paket_durasi_bulan > 1 ? rawNextDue || computeNextDueDateSql(tanggal_mulai, paket_durasi_bulan, tanggal_jatuh_tempo) : null;
     const status = ['aktif', 'nonaktif', 'cuti', 'lulus'].includes(req.body.status) ? req.body.status : existing[0].status;
 
     if (!nama_siswa || !nama_ortu || !no_hp_ortu) {
@@ -1034,7 +1089,7 @@ app.put(
         nama_siswa = ?, nama_panggilan = ?, tempat_lahir = ?, tanggal_lahir = ?, jenis_kelamin = ?,
         program_id = ?, kelas_id = ?, ortu_user_id = ?, nama_ortu = ?, nama_ayah = ?, nama_ibu = ?, no_hp_ortu = ?,
         pekerjaan_ortu = ?, pernah_les = ?, sumber_info = ?, alamat = ?, sekolah_asal = ?, kelas_sekolah = ?, anak_ke = ?,
-        tanggal_mulai = ?, tanggal_jatuh_tempo = ?, spp_nominal = ?, status = ?
+        tanggal_mulai = ?, tanggal_jatuh_tempo = ?, spp_nominal = ?, paket_durasi_bulan = ?, tanggal_jatuh_tempo_berikutnya = ?, status = ?
        WHERE id = ?`,
       [
         nama_siswa,
@@ -1059,6 +1114,8 @@ app.put(
         tanggal_mulai,
         tanggal_jatuh_tempo,
         spp_nominal,
+        paket_durasi_bulan,
+        tanggal_jatuh_tempo_berikutnya,
         status,
         id,
       ]
@@ -3240,6 +3297,9 @@ app.get(
     const { page, limit, offset, search } = parsePagination(req.query, ['id', 'tanggal_jatuh_tempo', 'nama_siswa'], 'tanggal_jatuh_tempo');
     const filterStatus = req.query.status || 'belum_lunas';
     const periodeDate = `${tahun}-${String(bulan).padStart(2, '0')}-15`;
+    const periodeYm = tahun * 100 + bulan;
+    const isPaketCoveredSql =
+      '(lp.id IS NOT NULL OR (s.paket_durasi_bulan > 1 AND s.tanggal_jatuh_tempo_berikutnya IS NOT NULL AND ? >= (YEAR(s.tanggal_mulai) * 100 + MONTH(s.tanggal_mulai)) AND ? < (YEAR(s.tanggal_jatuh_tempo_berikutnya) * 100 + MONTH(s.tanggal_jatuh_tempo_berikutnya))))';
 
     const where = ["s.status = 'aktif'"];
     const params = [bulan, tahun, periodeDate];
@@ -3251,9 +3311,11 @@ app.get(
     }
 
     if (filterStatus === 'belum_lunas') {
-      where.push("(pb.id IS NULL AND (lp.id IS NULL OR lp.status = 'aktif_cicilan'))");
+      where.push(`pb.id IS NULL AND NOT ${isPaketCoveredSql} AND (YEAR(s.tanggal_mulai) * 100 + MONTH(s.tanggal_mulai)) <= ?`);
+      params.push(periodeYm, periodeYm, periodeYm);
     } else if (filterStatus === 'lunas') {
-      where.push("(pb.id IS NOT NULL OR lp.status = 'lunas')");
+      where.push(`(pb.id IS NOT NULL OR ${isPaketCoveredSql})`);
+      params.push(periodeYm, periodeYm);
     }
 
     const whereSql = where.join(' AND ');
@@ -3268,7 +3330,7 @@ app.get(
 
     const [rows] = await pool.query(
       `SELECT s.id, s.nis, s.nama_siswa, s.nama_panggilan, s.nama_ortu, s.no_hp_ortu,
-        s.tanggal_mulai, s.tanggal_jatuh_tempo, s.spp_nominal,
+        s.tanggal_mulai, s.tanggal_jatuh_tempo, s.spp_nominal, s.paket_durasi_bulan, s.tanggal_jatuh_tempo_berikutnya,
         p.nama_program, k.nama_kelas,
         pb.id AS pembayaran_id, pb.no_kuitansi, pb.tanggal_bayar, pb.nominal AS nominal_terbayar,
         lp.id AS langganan_paket_id, lp.nama_paket, lp.status AS status_paket, lp.sisa_tagihan AS sisa_cicilan_paket
@@ -3286,18 +3348,43 @@ app.get(
     const todayDay = now.getDate();
     const currentMonth = now.getMonth() + 1;
     const currentYear = now.getFullYear();
+    const daysInQueriedMonth = new Date(tahun, bulan, 0).getDate();
+    const getYm = (dateStr) => {
+      if (!dateStr) return 0;
+      const parts = String(dateStr).slice(0, 10).split('-');
+      const y = parseInt(parts[0], 10);
+      const m = parseInt(parts[1], 10);
+      return y && m ? y * 100 + m : 0;
+    };
 
     const enriched = rows.map((r) => {
-      const isPaid = Boolean(r.pembayaran_id) || r.status_paket === 'lunas';
+      const effectiveDueDay = Math.min(normalizeDueDay(r.tanggal_jatuh_tempo, 10), daysInQueriedMonth);
+      const isPaketSiswaCovered =
+        Number(r.paket_durasi_bulan) > 1 &&
+        Boolean(r.tanggal_jatuh_tempo_berikutnya) &&
+        periodeYm >= getYm(r.tanggal_mulai) &&
+        periodeYm < getYm(r.tanggal_jatuh_tempo_berikutnya);
+      const isPaid = Boolean(r.pembayaran_id) || r.status_paket === 'lunas' || isPaketSiswaCovered;
       const isInstallment = !isPaid && r.status_paket === 'aktif_cicilan';
       const isOverdue =
         !isPaid &&
+        !isInstallment &&
         (tahun < currentYear ||
           (tahun === currentYear && bulan < currentMonth) ||
-          (tahun === currentYear && bulan === currentMonth && todayDay > Number(r.tanggal_jatuh_tempo)));
+          (tahun === currentYear && bulan === currentMonth && todayDay > effectiveDueDay));
+      const fallbackLabel =
+        r.status_paket === 'lunas'
+          ? `${r.nama_paket} (Lunas)`
+          : r.status_paket === 'aktif_cicilan'
+          ? `${r.nama_paket} (Cicilan)`
+          : isPaketSiswaCovered
+          ? `Paket ${r.paket_durasi_bulan} Bln (Tempo ${String(r.tanggal_jatuh_tempo_berikutnya).slice(0, 10)})`
+          : null;
       return {
         ...r,
-        no_kuitansi: r.no_kuitansi || (r.status_paket === 'lunas' ? `${r.nama_paket} (Lunas)` : null),
+        effective_due_day: effectiveDueDay,
+        is_paket_aktif: isPaketSiswaCovered || Boolean(r.langganan_paket_id),
+        no_kuitansi: r.no_kuitansi || fallbackLabel,
         status_spp: isPaid ? 'lunas' : isInstallment ? 'cicilan' : isOverdue ? 'terlambat' : 'belum_bayar',
       };
     });
@@ -6088,14 +6175,19 @@ app.post(
     const [[seq]] = await pool.query('SELECT COALESCE(MAX(id), 0) + 1 AS nextId FROM siswa');
     const nis = `AHE-${new Date().getFullYear()}-${String(seq.nextId).padStart(3, '0')}`;
     const nama_ortu = p.nama_ibu || p.nama_ayah || p.nama_penandatangan;
-    const dayFromStart = Math.min(28, Math.max(1, parseInt(String(tanggal_mulai).split('-')[2], 10) || 10));
+    const dayFromStart = normalizeDueDay(String(tanggal_mulai).split('-')[2], 10);
+    const paket_durasi_bulan = req.body.paket_durasi_bulan
+      ? normalizePaketDurasi(req.body.paket_durasi_bulan, 1)
+      : parsePaketDurasiFromLabel(p.paket_pembayaran);
+    const tanggal_jatuh_tempo_berikutnya =
+      paket_durasi_bulan > 1 ? computeNextDueDateSql(tanggal_mulai, paket_durasi_bulan, dayFromStart) : null;
 
     const [insertSiswa] = await pool.query(
       `INSERT INTO siswa
        (nis, nama_siswa, nama_panggilan, tempat_lahir, tanggal_lahir, jenis_kelamin, program_id, kelas_id,
         nama_ortu, nama_ayah, nama_ibu, no_hp_ortu, pekerjaan_ortu, pernah_les, sumber_info, alamat, sekolah_asal, kelas_sekolah, anak_ke,
-        tanggal_mulai, tanggal_jatuh_tempo, spp_nominal, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'aktif')`,
+        tanggal_mulai, tanggal_jatuh_tempo, spp_nominal, paket_durasi_bulan, tanggal_jatuh_tempo_berikutnya, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'aktif')`,
       [
         nis,
         p.nama_siswa,
@@ -6119,6 +6211,8 @@ app.post(
         tanggal_mulai,
         dayFromStart,
         spp_nominal,
+        paket_durasi_bulan,
+        tanggal_jatuh_tempo_berikutnya,
       ]
     );
     const siswaId = insertSiswa.insertId;

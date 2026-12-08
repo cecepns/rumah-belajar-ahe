@@ -13,7 +13,7 @@ import { BULAN_OPTIONS } from '@/utils/options';
 import { useDebounce } from '@/hooks/useDebounce';
 import { API_ENDPOINTS } from '@/utils/endpoints';
 import { getErrorMessage, requestGet, requestPost } from '@/utils/request';
-import { NAMA_BULAN, buildWhatsAppUrl, formatRupiah, renderTemplate } from '@/utils/format';
+import { NAMA_BULAN, buildWhatsAppUrl, formatRupiah, formatTanggal, renderTemplate } from '@/utils/format';
 
 export function JatuhTempoPage() {
   const now = new Date();
@@ -143,7 +143,19 @@ export function JatuhTempoPage() {
     {
       key: 'jatuh_tempo',
       label: 'Jatuh Tempo',
-      render: (r) => <span className="font-semibold text-slate-800">Tgl {r.tanggal_jatuh_tempo} {NAMA_BULAN[bulan - 1]}</span>,
+      render: (r) => (
+        <div>
+          <span className="font-semibold text-slate-800">
+            Tgl {r.effective_due_day || r.tanggal_jatuh_tempo} {NAMA_BULAN[bulan - 1]}
+          </span>
+          {Number(r.paket_durasi_bulan) > 1 && (
+            <p className="text-[11px] font-medium text-amber-700 mt-0.5">
+              Paket {r.paket_durasi_bulan} Bln
+              {r.tanggal_jatuh_tempo_berikutnya ? ` • Tempo ${formatTanggal(r.tanggal_jatuh_tempo_berikutnya)}` : ''}
+            </p>
+          )}
+        </div>
+      ),
     },
     {
       key: 'spp_nominal',
@@ -161,8 +173,10 @@ export function JatuhTempoPage() {
       className: 'text-right',
       cellClassName: 'text-right whitespace-nowrap',
       render: (r) =>
-        r.status_spp === 'lunas' ? (
-          <span className="text-xs font-mono text-emerald-700">{r.no_kuitansi}</span>
+        r.status_spp === 'lunas' || r.status_spp === 'cicilan' ? (
+          <span className={`text-xs font-mono ${r.status_spp === 'cicilan' ? 'text-amber-700' : 'text-emerald-700'}`}>
+            {r.no_kuitansi}
+          </span>
         ) : (
           <div className="inline-flex items-center gap-1.5">
             <button
