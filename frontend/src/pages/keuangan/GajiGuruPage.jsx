@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Plus, CheckCircle2, Trash2, Printer } from 'lucide-react';
+import { Plus, CheckCircle2, Trash2, Printer, Pencil } from 'lucide-react';
 import { Layout } from '@/components/Layout';
 import { PageHeader } from '@/components/PageHeader';
 import { DataTable } from '@/components/DataTable';
@@ -8,8 +8,8 @@ import { Modal } from '@/components/Modal';
 import { StatusBadge } from '@/components/StatusBadge';
 import { confirmToast } from '@/components/ConfirmToast';
 import { FormField, inputClass } from '@/components/FormField';
-import { AppSelect, AsyncApiSelect } from '@/components/AppSelect';
-import { AppDatePicker } from '@/components/AppDatePicker';
+import { AppSelect } from '@/components/AppSelect';
+import { KomponenGajiModal } from '@/components/KomponenGajiModal';
 import { BULAN_OPTIONS } from '@/utils/options';
 import { useDebounce } from '@/hooks/useDebounce';
 import { API_ENDPOINTS } from '@/utils/endpoints';
@@ -26,16 +26,8 @@ export function GajiGuruPage() {
 
   const [komponenRows, setKomponenRows] = useState([]);
   const [kompPagination, setKompPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
-  const [gurus, setGurus] = useState([]);
-
   const [kompModalOpen, setKompModalOpen] = useState(false);
-  const [kompForm, setKompForm] = useState({
-    guru_id: '',
-    jenis: 'bonus',
-    nominal: '',
-    keterangan: '',
-    tanggal: now.toISOString().slice(0, 10),
-  });
+  const [editingKomp, setEditingKomp] = useState(null);
 
   const [prosesModal, setProsesModal] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -43,15 +35,13 @@ export function GajiGuruPage() {
   const loadAll = useCallback(async () => {
     setLoadingRekap(true);
     try {
-      const [rRes, kRes, gRes] = await Promise.all([
+      const [rRes, kRes] = await Promise.all([
         requestGet(API_ENDPOINTS.GAJI.REKAP, { bulan, tahun }),
-        requestGet(API_ENDPOINTS.GAJI.KOMPONEN, { bulan, tahun, page: 1, limit: 10 }),
-        requestGet(API_ENDPOINTS.GURU.LIST, { limit: 100, status: 'aktif' }),
+        requestGet(API_ENDPOINTS.GAJI.KOMPONEN, { bulan, tahun, page: 1, limit: 25 }),
       ]);
       setRekap(rRes.data || []);
       setKomponenRows(kRes.data || []);
       setKompPagination(kRes.pagination);
-      setGurus(gRes.data || []);
     } catch (err) {
       toast.error(getErrorMessage(err));
     } finally {
@@ -62,21 +52,6 @@ export function GajiGuruPage() {
   useEffect(() => {
     loadAll();
   }, [loadAll]);
-
-  const handleAddKomponen = async (e) => {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      await requestPost(API_ENDPOINTS.GAJI.KOMPONEN, { ...kompForm, bulan, tahun });
-      toast.success('Bonus / kasbon guru dicatat');
-      setKompModalOpen(false);
-      loadAll();
-    } catch (err) {
-      toast.error(getErrorMessage(err));
-    } finally {
-      setSaving(false);
-    }
-  };
 
   const handleProsesGaji = async (e) => {
     e.preventDefault();
@@ -104,25 +79,39 @@ export function GajiGuruPage() {
       key: 'aksi',
       label: 'Aksi',
       className: 'text-right',
-      cellClassName: 'text-right',
+      cellClassName: 'text-right whitespace-nowrap',
       render: (r) => (
-        <button
-          type="button"
-          onClick={() =>
-            confirmToast({
-              title: 'Hapus Komponen Gaji',
-              message: `Hapus ${r.jenis} ${r.nama_guru}?`,
-              onConfirm: async () => {
-                await requestDelete(API_ENDPOINTS.GAJI.KOMPONEN_DETAIL(r.id));
-                toast.success('Dihapus');
-                loadAll();
-              },
-            })
-          }
-          className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50"
-        >
-          <Trash2 className="w-4 h-4" />
-        </button>
+        <div className="inline-flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              setEditingKomp(r);
+              setKompModalOpen(true);
+            }}
+            className="p-1.5 rounded-lg text-slate-500 hover:text-[#7C1248] hover:bg-pink-50"
+            title="Edit Komponen"
+          >
+            <Pencil className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              confirmToast({
+                title: 'Hapus Komponen Gaji',
+                message: `Hapus ${r.jenis} ${r.nama_guru}?`,
+                onConfirm: async () => {
+                  await requestDelete(API_ENDPOINTS.GAJI.KOMPONEN_DETAIL(r.id));
+                  toast.success('Dihapus');
+                  loadAll();
+                },
+              })
+            }
+            className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50"
+            title="Hapus"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
+        </div>
       ),
     },
   ];
@@ -140,11 +129,14 @@ export function GajiGuruPage() {
             <input type="number" value={tahun} onChange={(e) => setTahun(Number(e.target.value))} className="w-24 px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white" />
             <button
               type="button"
-              onClick={() => setKompModalOpen(true)}
+              onClick={() => {
+                setEditingKomp(null);
+                setKompModalOpen(true);
+              }}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#7C1248] text-white text-sm font-semibold"
             >
               <Plus className="w-4 h-4" />
-              Input Bonus / Kasbon
+              Input Tambahan / Bonus / Kasbon
             </button>
           </div>
         }
@@ -160,7 +152,7 @@ export function GajiGuruPage() {
                 <th className="px-4 py-3">Skema Gaji</th>
                 <th className="px-4 py-3">Unit (Hari / Sesi)</th>
                 <th className="px-4 py-3">Gaji Pokok</th>
-                <th className="px-4 py-3">Bonus (+)</th>
+                <th className="px-4 py-3">Tambahan / Bonus (+)</th>
                 <th className="px-4 py-3">Kasbon (-)</th>
                 <th className="px-4 py-3">Gaji Bersih</th>
                 <th className="px-4 py-3">Status</th>
@@ -187,7 +179,14 @@ export function GajiGuruPage() {
                       {r.jumlah_unit} {r.skema_gaji === 'harian' ? 'hari' : 'sesi'}
                     </td>
                     <td className="px-4 py-3 tabular-nums">{formatRupiah(r.gaji_pokok)}</td>
-                    <td className="px-4 py-3 tabular-nums text-emerald-600 font-semibold">+{formatRupiah(r.total_bonus)}</td>
+                    <td className="px-4 py-3 tabular-nums text-emerald-600 font-semibold">
+                      +{formatRupiah(r.total_bonus)}
+                      {Number(r.pendapatan_tambahan_tetap) > 0 && (
+                        <p className="text-[11px] font-normal text-slate-500">
+                          Tetap: {formatRupiah(r.pendapatan_tambahan_tetap)}
+                        </p>
+                      )}
+                    </td>
                     <td className="px-4 py-3 tabular-nums text-rose-600 font-semibold">-{formatRupiah(r.total_kasbon)}</td>
                     <td className="px-4 py-3 tabular-nums font-extrabold text-[#7C1248]">{formatRupiah(r.gaji_bersih)}</td>
                     <td className="px-4 py-3"><StatusBadge status={r.status} /></td>
@@ -216,52 +215,24 @@ export function GajiGuruPage() {
         </div>
       </div>
 
-      {/* Daftar Bonus & Kasbon */}
-      <h3 className="text-sm font-bold text-slate-800 mb-3">Catatan Bonus & Kasbon ({NAMA_BULAN[bulan - 1]} {tahun})</h3>
+      {/* Daftar Pendapatan Tambahan, Bonus & Kasbon */}
+      <h3 className="text-sm font-bold text-slate-800 mb-3">Catatan Pendapatan Tambahan, Bonus &amp; Kasbon ({NAMA_BULAN[bulan - 1]} {tahun})</h3>
       <DataTable columns={kompColumns} data={komponenRows} loading={loadingRekap} pagination={kompPagination} />
 
-      {/* Modal Tambah Bonus / Kasbon */}
-      <Modal open={kompModalOpen} onClose={() => setKompModalOpen(false)} title="Input Bonus / Kasbon Guru" size="sm">
-        <form onSubmit={handleAddKomponen} className="space-y-4">
-          <FormField label="Guru" required>
-            <AsyncApiSelect
-              endpoint={API_ENDPOINTS.GURU.LIST}
-              params={{ status: 'aktif' }}
-              value={kompForm.guru_id}
-              isClearable={false}
-              placeholder="Cari nama atau NIP guru..."
-              mapOption={(g) => ({ value: g.id, label: `${g.nama} (${g.nip})`, data: g })}
-              onChange={(val) => setKompForm((f) => ({ ...f, guru_id: val }))}
-            />
-          </FormField>
-          <div className="grid grid-cols-2 gap-3">
-            <FormField label="Jenis" required>
-              <AppSelect
-                value={kompForm.jenis}
-                onChange={(val) => setKompForm((f) => ({ ...f, jenis: val }))}
-                options={[
-                  { value: 'bonus', label: 'Bonus (+)' },
-                  { value: 'kasbon', label: 'Kasbon (-)' },
-                  { value: 'potongan', label: 'Potongan (-)' },
-                ]}
-              />
-            </FormField>
-            <FormField label="Nominal (Rp)" required>
-              <input type="number" className={inputClass} value={kompForm.nominal} onChange={(e) => setKompForm((f) => ({ ...f, nominal: e.target.value }))} required />
-            </FormField>
-          </div>
-          <FormField label="Tanggal" required>
-            <AppDatePicker value={kompForm.tanggal} onChange={(val) => setKompForm((f) => ({ ...f, tanggal: val }))} required />
-          </FormField>
-          <FormField label="Keterangan">
-            <input type="text" className={inputClass} value={kompForm.keterangan} onChange={(e) => setKompForm((f) => ({ ...f, keterangan: e.target.value }))} />
-          </FormField>
-          <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={() => setKompModalOpen(false)} className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600">Batal</button>
-            <button type="submit" disabled={saving} className="px-4 py-2 rounded-xl bg-[#7C1248] text-white text-sm font-semibold">{saving ? 'Menyimpan...' : 'Simpan'}</button>
-          </div>
-        </form>
-      </Modal>
+      <KomponenGajiModal
+        open={kompModalOpen}
+        onClose={() => {
+          setKompModalOpen(false);
+          setEditingKomp(null);
+        }}
+        editing={editingKomp}
+        defaultJenis="pendapatan_tambahan"
+        defaultBulan={bulan}
+        defaultTahun={tahun}
+        titleCreate="Input Pendapatan Tambahan / Bonus / Kasbon"
+        titleEdit="Edit Pendapatan Tambahan / Komponen Gaji"
+        onSaved={loadAll}
+      />
 
       {/* Modal Proses & Sesuaikan Slip Gaji */}
       <Modal open={Boolean(prosesModal)} onClose={() => setProsesModal(null)} title="Finalisasi & Bayar Gaji Guru" size="md">

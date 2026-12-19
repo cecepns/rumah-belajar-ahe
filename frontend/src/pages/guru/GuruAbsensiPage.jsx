@@ -105,26 +105,50 @@ export function GuruAbsensiPage() {
       key: 'jam_datang',
       label: 'Jam Datang',
       render: (r) => (
-        <span className="font-semibold tabular-nums">
-          {r.jam_datang ? String(r.jam_datang).slice(11, 16) : '-'} ({r.jarak_datang_meter ?? '-'}m)
-        </span>
+        <div className="space-y-0.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-semibold tabular-nums">
+              {r.jam_datang ? String(r.jam_datang).slice(11, 16) : '-'} ({r.jarak_datang_meter ?? '-'}m)
+            </span>
+            {r.jam_datang && <StatusBadge status={r.status_kedisiplinan} />}
+          </div>
+          {r.status_kedisiplinan === 'terlambat' && Number(r.menit_terlambat) > 0 && (
+            <p className="text-xs text-rose-600 font-medium">Terlambat {r.menit_terlambat} menit</p>
+          )}
+        </div>
       ),
     },
     {
       key: 'jam_pulang',
       label: 'Jam Pulang',
       render: (r) => (
-        <span className="font-semibold tabular-nums">
-          {r.jam_pulang ? String(r.jam_pulang).slice(11, 16) : '-'}
-        </span>
+        <div className="space-y-0.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-semibold tabular-nums">
+              {r.jam_pulang ? String(r.jam_pulang).slice(11, 16) : '-'}
+            </span>
+            {r.jam_pulang && r.status_pulang && <StatusBadge status={r.status_pulang} />}
+          </div>
+          {r.jam_pulang && r.status_pulang === 'pulang_awal' && (
+            <p className="text-xs text-amber-700 font-medium">Pulang lebih awal {r.menit_selisih_pulang} menit</p>
+          )}
+          {r.jam_pulang && r.status_pulang === 'melebihi_jadwal' && (
+            <p className="text-xs text-sky-700 font-medium">Melebihi jadwal {r.menit_selisih_pulang} menit</p>
+          )}
+          {r.jam_pulang && r.status_pulang === 'tepat_waktu' && (
+            <p className="text-xs text-emerald-700 font-medium">Tepat Waktu</p>
+          )}
+        </div>
       ),
     },
-    { key: 'status_kedisiplinan', label: 'Kedisiplinan', render: (r) => <StatusBadge status={r.status_kedisiplinan} /> },
   ];
 
   return (
     <Layout title="Absensi GPS Guru">
-      <PageHeader title="Absensi Real-Time Guru" subtitle={`Jam Masuk: ${cfg.jam_masuk_baku || '08:00'} • Radius Maks: ${cfg.radius_meter || 150}m`} />
+      <PageHeader
+        title="Absensi Real-Time Guru"
+        subtitle={`Jam Masuk: ${cfg.jam_masuk_baku || '08:00'} • Jam Pulang: ${cfg.jam_pulang_baku || '16:00'} • Radius Maks: ${cfg.radius_meter || 150}m`}
+      />
 
       <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs mb-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">

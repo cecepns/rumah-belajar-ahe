@@ -61,3 +61,23 @@ export const JENJANG_FILTER_OPTIONS = [
   { value: '', label: 'Semua Jenjang & Mapel' },
   ...JENJANG_OPTIONS,
 ];
+
+export const KATEGORI_PENGELUARAN_OPTIONS = [
+  { value: 'Operasional', label: 'Operasional' },
+  { value: 'Kasbon Guru', label: 'Kasbon Guru' },
+  { value: 'Internet', label: 'Internet' },
+  { value: 'Ronda', label: 'Ronda' },
+  { value: 'Listrik', label: 'Listrik' },
+  { value: 'Kontrakan', label: 'Kontrakan' },
+  { value: 'Sedekah', label: 'Sedekah' },
+  { value: 'Biaya Promosi', label: 'Biaya Promosi' },
+  { value: 'Utilitas', label: 'Utilitas (Listrik, Internet, Air)' },
+  { value: 'Sewa & Kebersihan', label: 'Sewa & Kebersihan' },
+  { value: 'Perlengkapan Belajar', label: 'Perlengkapan Belajar' },
+  { value: 'Lainnya', label: 'Lainnya' },
+];
+
+export const KATEGORI_PENGELUARAN_FILTER_OPTIONS = [
+  { value: '', label: 'Semua Kategori' },
+  ...KATEGORI_PENGELUARAN_OPTIONS,
+];

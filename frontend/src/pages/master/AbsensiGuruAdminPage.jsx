@@ -30,6 +30,32 @@ function calcLateFromClock(jamDatang, jamMasukBaku = '08:00', toleransiMenit = 1
   return { status_kedisiplinan: 'tepat_waktu', menit_terlambat: 0 };
 }
 
+function calcPulangFromClock(jamPulang, jamPulangBaku = '16:00') {
+  if (!jamPulang || !/^\d{2}:\d{2}/.test(jamPulang)) {
+    return { status_pulang: '', menit_selisih_pulang: 0 };
+  }
+  const [ph, pm] = jamPulang.slice(0, 5).split(':').map(Number);
+  const [bh, bm] = String(jamPulangBaku || '16:00').slice(0, 5).split(':').map(Number);
+  const target = (bh || 16) * 60 + (bm || 0);
+  const actual = ph * 60 + pm;
+  const diff = actual - target;
+  if (diff < 0) return { status_pulang: 'pulang_awal', menit_selisih_pulang: Math.abs(diff) };
+  if (diff === 0) return { status_pulang: 'tepat_waktu', menit_selisih_pulang: 0 };
+  return { status_pulang: 'melebihi_jadwal', menit_selisih_pulang: diff };
+}
+
+function renderPulangKeterangan(r) {
+  if (!r.jam_pulang || !r.status_pulang) return null;
+  const menit = Number(r.menit_selisih_pulang || 0);
+  if (r.status_pulang === 'pulang_awal') {
+    return <p className="text-xs text-amber-700 font-medium">Pulang lebih awal {menit} menit</p>;
+  }
+  if (r.status_pulang === 'melebihi_jadwal') {
+    return <p className="text-xs text-sky-700 font-medium">Melebihi jadwal {menit} menit</p>;
+  }
+  return <p className="text-xs text-emerald-700 font-medium">Tepat Waktu</p>;
+}
+
 export function AbsensiGuruAdminPage() {
   const now = new Date();
   const [rows, setRows] = useState([]);
@@ -42,6 +68,7 @@ export function AbsensiGuruAdminPage() {
   const [bulan, setBulan] = useState(now.getMonth() + 1);
   const [tahun, setTahun] = useState(now.getFullYear());
   const [statusKedisiplinan, setStatusKedisiplinan] = useState('');
+  const [statusPulangFilter, setStatusPulangFilter] = useState('');
   const [settings, setSettings] = useState({});
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -54,6 +81,8 @@ export function AbsensiGuruAdminPage() {
     status_kehadiran: 'hadir',
     status_kedisiplinan: 'tepat_waktu',
     menit_terlambat: 0,
+    status_pulang: '',
+    menit_selisih_pulang: 0,
     catatan: '',
   });
   const [saving, setSaving] = useState(false);
@@ -76,6 +105,7 @@ export function AbsensiGuruAdminPage() {
           bulan,
           tahun,
           status_kedisiplinan: statusKedisiplinan,
+          status_pulang: statusPulangFilter,
         });
         setRows(res.data || []);
         setPagination(res.pagination);
@@ -85,12 +115,12 @@ export function AbsensiGuruAdminPage() {
         setLoading(false);
       }
     },
-    [debouncedSearch, bulan, tahun, statusKedisiplinan, pagination.limit]
+    [debouncedSearch, bulan, tahun, statusKedisiplinan, statusPulangFilter, pagination.limit]
   );
 
   useEffect(() => {
     fetchList(1, pagination.limit);
-  }, [debouncedSearch, bulan, tahun, statusKedisiplinan]);
+  }, [debouncedSearch, bulan, tahun, statusKedisiplinan, statusPulangFilter]);
 
   const openCreate = () => {
     setEditing(null);
@@ -103,6 +133,8 @@ export function AbsensiGuruAdminPage() {
       status_kehadiran: 'hadir',
       status_kedisiplinan: 'tepat_waktu',
       menit_terlambat: 0,
+      status_pulang: '',
+      menit_selisih_pulang: 0,
       catatan: '',
     });
     setModalOpen(true);
@@ -118,6 +150,8 @@ export function AbsensiGuruAdminPage() {
       status_kehadiran: row.status_kehadiran || 'hadir',
       status_kedisiplinan: row.status_kedisiplinan || 'tepat_waktu',
       menit_terlambat: row.menit_terlambat || 0,
+      status_pulang: row.status_pulang || '',
+      menit_selisih_pulang: row.menit_selisih_pulang || 0,
       catatan: row.catatan || '',
     });
     setModalOpen(true);
@@ -130,6 +164,16 @@ export function AbsensiGuruAdminPage() {
       jam_datang: val,
       status_kedisiplinan: calc.status_kedisiplinan,
       menit_terlambat: calc.menit_terlambat,
+    }));
+  };
+
+  const handleJamPulangChange = (val) => {
+    const calc = calcPulangFromClock(val, settings.jam_pulang_baku || '16:00');
+    setForm((f) => ({
+      ...f,
+      jam_pulang: val,
+      status_pulang: calc.status_pulang,
+      menit_selisih_pulang: calc.menit_selisih_pulang,
     }));
   };
 
@@ -193,10 +237,16 @@ export function AbsensiGuruAdminPage() {
       key: 'jam_datang',
       label: 'Jam Datang (Radius)',
       render: (r) => (
-        <div>
-          <p className="font-semibold text-slate-900 tabular-nums">
-            {r.jam_datang ? String(r.jam_datang).slice(11, 16) : '-'}
-          </p>
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <p className="font-semibold text-slate-900 tabular-nums">
+              {r.jam_datang ? String(r.jam_datang).slice(11, 16) : '-'}
+            </p>
+            {r.jam_datang && <StatusBadge status={r.status_kedisiplinan} />}
+          </div>
+          {r.status_kedisiplinan === 'terlambat' && Number(r.menit_terlambat) > 0 && (
+            <p className="text-xs text-rose-600 font-medium">Terlambat {r.menit_terlambat} menit</p>
+          )}
           <p className="text-xs text-slate-500">
             {r.jarak_datang_meter != null ? `${r.jarak_datang_meter} m dari lokasi` : 'Input manual admin'}
           </p>
@@ -207,28 +257,30 @@ export function AbsensiGuruAdminPage() {
       key: 'jam_pulang',
       label: 'Jam Pulang (Radius)',
       render: (r) => (
-        <div>
-          <p className="font-semibold text-slate-900 tabular-nums">
-            {r.jam_pulang ? String(r.jam_pulang).slice(11, 16) : '-'}
-          </p>
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <p className="font-semibold text-slate-900 tabular-nums">
+              {r.jam_pulang ? String(r.jam_pulang).slice(11, 16) : '-'}
+            </p>
+            {r.jam_pulang && r.status_pulang && <StatusBadge status={r.status_pulang} />}
+          </div>
+          {renderPulangKeterangan(r)}
           <p className="text-xs text-slate-500">
-            {r.jarak_pulang_meter != null ? `${r.jarak_pulang_meter} m dari lokasi` : 'Belum pulang'}
+            {r.jarak_pulang_meter != null ? `${r.jarak_pulang_meter} m dari lokasi` : r.jam_pulang ? 'Input manual admin' : 'Belum pulang'}
           </p>
         </div>
       ),
     },
     {
       key: 'status_kedisiplinan',
-      label: 'Status & Kedisiplinan',
+      label: 'Ringkasan Kedisiplinan',
       render: (r) => (
         <div className="space-y-1">
           <div className="flex flex-wrap gap-1">
             {r.status_kehadiran && r.status_kehadiran !== 'hadir' && <StatusBadge status={r.status_kehadiran} />}
             <StatusBadge status={r.status_kedisiplinan} />
+            {r.jam_pulang && r.status_pulang && <StatusBadge status={r.status_pulang} />}
           </div>
-          {r.menit_terlambat > 0 && (
-            <p className="text-xs text-rose-600 font-medium">Terlambat {r.menit_terlambat} menit</p>
-          )}
           {r.catatan && <p className="text-[11px] text-slate-500">{r.catatan}</p>}
         </div>
       ),
@@ -265,7 +317,7 @@ export function AbsensiGuruAdminPage() {
     <Layout title="Rekap Absensi Guru">
       <PageHeader
         title="Rekap Absensi & Kedisiplinan Guru"
-        subtitle="Pantau kehadiran GPS guru (WIB) dan koreksi jam datang/pulang atau status bila diperlukan"
+        subtitle={`Pantau kehadiran GPS guru (WIB) • Jam Masuk Baku: ${settings.jam_masuk_baku || '08:00'} • Jam Pulang Baku: ${settings.jam_pulang_baku || '16:00'}`}
         actions={
           <button
             type="button"
@@ -303,9 +355,21 @@ export function AbsensiGuruAdminPage() {
                 value={statusKedisiplinan}
                 onChange={(val) => setStatusKedisiplinan(val)}
                 options={[
-                  { value: '', label: 'Semua Status' },
-                  { value: 'tepat_waktu', label: 'Tepat Waktu' },
-                  { value: 'terlambat', label: 'Terlambat' },
+                  { value: '', label: 'Semua Datang' },
+                  { value: 'tepat_waktu', label: 'Datang Tepat Waktu' },
+                  { value: 'terlambat', label: 'Datang Terlambat' },
+                ]}
+              />
+            </div>
+            <div className="w-44">
+              <AppSelect
+                value={statusPulangFilter}
+                onChange={(val) => setStatusPulangFilter(val)}
+                options={[
+                  { value: '', label: 'Semua Pulang' },
+                  { value: 'pulang_awal', label: 'Pulang Lebih Awal' },
+                  { value: 'tepat_waktu', label: 'Pulang Tepat Waktu' },
+                  { value: 'melebihi_jadwal', label: 'Melebihi Jadwal' },
                 ]}
               />
             </div>
@@ -370,10 +434,10 @@ export function AbsensiGuruAdminPage() {
                 type="time"
                 className={inputClass}
                 value={form.jam_pulang}
-                onChange={(e) => setForm((f) => ({ ...f, jam_pulang: e.target.value }))}
+                onChange={(e) => handleJamPulangChange(e.target.value)}
               />
             </FormField>
-            <FormField label="Status Kedisiplinan">
+            <FormField label="Status Jam Datang">
               <AppSelect
                 value={form.status_kedisiplinan}
                 onChange={(val) =>
@@ -397,6 +461,34 @@ export function AbsensiGuruAdminPage() {
                 className={inputClass}
                 value={form.menit_terlambat}
                 onChange={(e) => setForm((f) => ({ ...f, menit_terlambat: Number(e.target.value) || 0 }))}
+              />
+            </FormField>
+            <FormField label="Status Jam Pulang">
+              <AppSelect
+                value={form.status_pulang}
+                onChange={(val) =>
+                  setForm((f) => ({
+                    ...f,
+                    status_pulang: val,
+                    menit_selisih_pulang: !val || val === 'tepat_waktu' ? 0 : f.menit_selisih_pulang,
+                  }))
+                }
+                options={[
+                  { value: '', label: 'Otomatis / Belum Pulang' },
+                  { value: 'pulang_awal', label: 'Pulang Lebih Awal' },
+                  { value: 'tepat_waktu', label: 'Tepat Waktu' },
+                  { value: 'melebihi_jadwal', label: 'Melebihi Jadwal' },
+                ]}
+              />
+            </FormField>
+            <FormField label="Selisih Jam Pulang (Menit)">
+              <input
+                type="number"
+                min={0}
+                disabled={!form.status_pulang || form.status_pulang === 'tepat_waktu'}
+                className={inputClass}
+                value={form.menit_selisih_pulang}
+                onChange={(e) => setForm((f) => ({ ...f, menit_selisih_pulang: Number(e.target.value) || 0 }))}
               />
             </FormField>
           </div>

@@ -356,6 +356,26 @@ function ensureSchemaUpToDate() {
         { name: 'paket_durasi_bulan', definition: '`paket_durasi_bulan` TINYINT NOT NULL DEFAULT 1 AFTER `spp_nominal`' },
         { name: 'tanggal_jatuh_tempo_berikutnya', definition: '`tanggal_jatuh_tempo_berikutnya` DATE NULL AFTER `paket_durasi_bulan`' },
       ]);
+
+      await ensureColumnsExist('karyawan_guru', [
+        { name: 'pendapatan_tambahan', definition: '`pendapatan_tambahan` DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `tarif_gaji`' },
+        { name: 'keterangan_tambahan', definition: '`keterangan_tambahan` VARCHAR(255) NULL AFTER `pendapatan_tambahan`' },
+      ]);
+
+      await ensureColumnsExist('absensi_guru', [
+        { name: 'status_pulang', definition: "`status_pulang` ENUM('pulang_awal', 'tepat_waktu', 'melebihi_jadwal') NULL DEFAULT NULL AFTER `menit_terlambat`" },
+        { name: 'menit_selisih_pulang', definition: '`menit_selisih_pulang` INT NOT NULL DEFAULT 0 AFTER `status_pulang`' },
+      ]);
+
+      const [kompCols] = await pool.query(
+        `SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'komponen_gaji' AND COLUMN_NAME = 'jenis'`
+      );
+      if (kompCols[0] && !String(kompCols[0].COLUMN_TYPE || '').includes('pendapatan_tambahan')) {
+        await pool.query(
+          "ALTER TABLE `komponen_gaji` MODIFY COLUMN `jenis` ENUM('bonus', 'pendapatan_tambahan', 'kasbon', 'potongan') NOT NULL"
+        );
+      }
     } catch (err) {
       console.error('[Auto-Migration Warning]', err.message);
     }
@@ -437,6 +457,30 @@ function buildSqlDateTime(tanggal, timeVal) {
   const hm = raw.slice(0, 5);
   if (!/^\d{2}:\d{2}$/.test(hm)) return null;
   return `${tanggal} ${hm}:00`;
+}
+
+function extractTimeHm(val) {
+  if (!val) return '';
+  const raw = String(val).trim();
+  if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(raw)) return raw.slice(11, 16);
+  if (/^\d{2}:\d{2}/.test(raw)) return raw.slice(0, 5);
+  return '';
+}
+
+function computeCheckoutStatus(jamPulangVal, jamPulangBaku = '16:00') {
+  const hm = extractTimeHm(jamPulangVal);
+  if (!hm) return { status_pulang: null, menit_selisih_pulang: 0 };
+  const [ph, pm] = hm.split(':').map(Number);
+  const [bh, bm] = extractTimeHm(jamPulangBaku || '16:00').split(':').map(Number);
+  if (Number.isNaN(ph) || Number.isNaN(pm) || Number.isNaN(bh) || Number.isNaN(bm)) {
+    return { status_pulang: null, menit_selisih_pulang: 0 };
+  }
+  const actual = ph * 60 + pm;
+  const target = bh * 60 + bm;
+  const diff = actual - target;
+  if (diff < 0) return { status_pulang: 'pulang_awal', menit_selisih_pulang: Math.abs(diff) };
+  if (diff === 0) return { status_pulang: 'tepat_waktu', menit_selisih_pulang: 0 };
+  return { status_pulang: 'melebihi_jadwal', menit_selisih_pulang: diff };
 }
 
 function parsePagination(query, allowedSort = ['id'], defaultSort = 'id') {
@@ -1206,6 +1250,8 @@ app.post(
     const alamat = sanitizeStr(req.body.alamat, 300);
     const skema_gaji = req.body.skema_gaji === 'harian' ? 'harian' : 'per_pertemuan';
     const tarif_gaji = Number(req.body.tarif_gaji) || 0;
+    const pendapatan_tambahan = Math.max(0, Number(req.body.pendapatan_tambahan) || 0);
+    const keterangan_tambahan = sanitizeStr(req.body.keterangan_tambahan, 255);
     const tanggal_gabung = req.body.tanggal_gabung || new Date().toISOString().slice(0, 10);
     const status = req.body.status === 'nonaktif' ? 'nonaktif' : 'aktif';
     const username = sanitizeStr(req.body.username, 60);
@@ -1233,9 +1279,9 @@ app.post(
     const nip = sanitizeStr(req.body.nip, 40) || `GRU-${String(seq.nextId).padStart(3, '0')}`;
 
     const [result] = await pool.query(
-      `INSERT INTO karyawan_guru (user_id, nip, nama, jabatan, no_hp, alamat, skema_gaji, tarif_gaji, tanggal_gabung, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [userId, nip, nama, jabatan, no_hp || null, alamat || null, skema_gaji, tarif_gaji, tanggal_gabung, status]
+      `INSERT INTO karyawan_guru (user_id, nip, nama, jabatan, no_hp, alamat, skema_gaji, tarif_gaji, pendapatan_tambahan, keterangan_tambahan, tanggal_gabung, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [userId, nip, nama, jabatan, no_hp || null, alamat || null, skema_gaji, tarif_gaji, pendapatan_tambahan, keterangan_tambahan || null, tanggal_gabung, status]
     );
 
     res.status(201).json({ success: true, message: 'Data guru berhasil ditambahkan', data: { id: result.insertId, nip } });
@@ -1254,6 +1300,8 @@ app.put(
     const alamat = sanitizeStr(req.body.alamat, 300);
     const skema_gaji = req.body.skema_gaji === 'harian' ? 'harian' : 'per_pertemuan';
     const tarif_gaji = Number(req.body.tarif_gaji) || 0;
+    const pendapatan_tambahan = req.body.pendapatan_tambahan !== undefined ? Math.max(0, Number(req.body.pendapatan_tambahan) || 0) : undefined;
+    const keterangan_tambahan = req.body.keterangan_tambahan !== undefined ? sanitizeStr(req.body.keterangan_tambahan, 255) : undefined;
     const tanggal_gabung = req.body.tanggal_gabung || null;
     const status = req.body.status === 'nonaktif' ? 'nonaktif' : 'aktif';
 
@@ -1261,10 +1309,17 @@ app.put(
       return res.status(400).json({ success: false, message: 'Nama dan tarif gaji wajib diisi' });
     }
 
+    const [existingGuru] = await pool.query('SELECT pendapatan_tambahan, keterangan_tambahan FROM karyawan_guru WHERE id = ?', [id]);
+    if (existingGuru.length === 0) {
+      return res.status(404).json({ success: false, message: 'Data guru tidak ditemukan' });
+    }
+    const finalTambahan = pendapatan_tambahan !== undefined ? pendapatan_tambahan : Number(existingGuru[0].pendapatan_tambahan || 0);
+    const finalKetTambahan = keterangan_tambahan !== undefined ? keterangan_tambahan : existingGuru[0].keterangan_tambahan;
+
     await pool.query(
-      `UPDATE karyawan_guru SET nama = ?, jabatan = ?, no_hp = ?, alamat = ?, skema_gaji = ?, tarif_gaji = ?, tanggal_gabung = ?, status = ?
+      `UPDATE karyawan_guru SET nama = ?, jabatan = ?, no_hp = ?, alamat = ?, skema_gaji = ?, tarif_gaji = ?, pendapatan_tambahan = ?, keterangan_tambahan = ?, tanggal_gabung = ?, status = ?
        WHERE id = ?`,
-      [nama, jabatan, no_hp || null, alamat || null, skema_gaji, tarif_gaji, tanggal_gabung, status, id]
+      [nama, jabatan, no_hp || null, alamat || null, skema_gaji, tarif_gaji, finalTambahan, finalKetTambahan || null, tanggal_gabung, status, id]
     );
 
     res.json({ success: true, message: 'Data guru berhasil diperbarui' });
@@ -2038,6 +2093,10 @@ app.get(
       where.push('a.status_kedisiplinan = ?');
       params.push(req.query.status_kedisiplinan);
     }
+    if (req.query.status_pulang) {
+      where.push('a.status_pulang = ?');
+      params.push(req.query.status_pulang);
+    }
 
     const whereSql = where.join(' AND ');
     const [[countRow]] = await pool.query(
@@ -2053,7 +2112,16 @@ app.get(
        LIMIT ? OFFSET ?`,
       [...params, limit, offset]
     );
-    sendPaginated(res, rows, countRow.total, page, limit);
+    const settings = await getSettingsMap();
+    const jamPulangBaku = settings.jam_pulang_baku || '16:00';
+    const enriched = rows.map((r) => {
+      if (r.jam_pulang && !r.status_pulang) {
+        const calc = computeCheckoutStatus(r.jam_pulang, jamPulangBaku);
+        return { ...r, ...calc };
+      }
+      return r;
+    });
+    sendPaginated(res, enriched, countRow.total, page, limit, { jam_pulang_baku: jamPulangBaku });
   })
 );
 
@@ -2191,12 +2259,19 @@ app.post(
     }
 
     const jamPulangSql = wib.dateTimeSql;
+    const checkoutCalc = computeCheckoutStatus(wib.timeStr, settings.jam_pulang_baku || '16:00');
     await pool.query(
-      'UPDATE absensi_guru SET jam_pulang = ?, lat_pulang = ?, lng_pulang = ?, jarak_pulang_meter = ? WHERE id = ?',
-      [jamPulangSql, lat, lng, jarak, rows[0].id]
+      'UPDATE absensi_guru SET jam_pulang = ?, lat_pulang = ?, lng_pulang = ?, jarak_pulang_meter = ?, status_pulang = ?, menit_selisih_pulang = ? WHERE id = ?',
+      [jamPulangSql, lat, lng, jarak, checkoutCalc.status_pulang, checkoutCalc.menit_selisih_pulang, rows[0].id]
     );
 
-    res.json({ success: true, message: `Absen pulang berhasil dicatat (${jarak}m dari lokasi)` });
+    const statusPulangText =
+      checkoutCalc.status_pulang === 'pulang_awal'
+        ? `Pulang lebih awal ${checkoutCalc.menit_selisih_pulang} menit`
+        : checkoutCalc.status_pulang === 'melebihi_jadwal'
+        ? `Melebihi jadwal ${checkoutCalc.menit_selisih_pulang} menit`
+        : 'Tepat Waktu';
+    res.json({ success: true, message: `Absen pulang berhasil dicatat (${jarak}m • ${statusPulangText})` });
   })
 );
 
@@ -2214,6 +2289,18 @@ app.post(
       : 'hadir';
     const status_kedisiplinan = req.body.status_kedisiplinan === 'terlambat' ? 'terlambat' : 'tepat_waktu';
     const menit_terlambat = status_kedisiplinan === 'terlambat' ? Math.max(0, Number(req.body.menit_terlambat) || 0) : 0;
+    const settings = await getSettingsMap();
+    const autoPulang = jam_pulang ? computeCheckoutStatus(jam_pulang, settings.jam_pulang_baku || '16:00') : { status_pulang: null, menit_selisih_pulang: 0 };
+    const status_pulang =
+      jam_pulang && ['pulang_awal', 'tepat_waktu', 'melebihi_jadwal'].includes(req.body.status_pulang)
+        ? req.body.status_pulang
+        : autoPulang.status_pulang;
+    const menit_selisih_pulang =
+      !jam_pulang || status_pulang === 'tepat_waktu'
+        ? 0
+        : req.body.menit_selisih_pulang !== undefined
+        ? Math.max(0, Number(req.body.menit_selisih_pulang) || 0)
+        : autoPulang.menit_selisih_pulang;
     const catatan = sanitizeStr(req.body.catatan, 300);
 
     if (!guru_id || !tanggal) {
@@ -2226,9 +2313,9 @@ app.post(
     }
 
     const [result] = await pool.query(
-      `INSERT INTO absensi_guru (guru_id, tanggal, jam_datang, jam_pulang, status_kehadiran, status_kedisiplinan, menit_terlambat, catatan)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [guru_id, tanggal, jam_datang, jam_pulang, status_kehadiran, status_kedisiplinan, menit_terlambat, catatan || null]
+      `INSERT INTO absensi_guru (guru_id, tanggal, jam_datang, jam_pulang, status_kehadiran, status_kedisiplinan, menit_terlambat, status_pulang, menit_selisih_pulang, catatan)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [guru_id, tanggal, jam_datang, jam_pulang, status_kehadiran, status_kedisiplinan, menit_terlambat, status_pulang, menit_selisih_pulang, catatan || null]
     );
 
     await writeLog(req.user, 'TAMBAH_ABSENSI_GURU', `Menambahkan absensi manual guru #${guru_id} tanggal ${tanggal}`);
@@ -2260,13 +2347,26 @@ app.put(
       status_kedisiplinan === 'terlambat'
         ? Math.max(0, Number(req.body.menit_terlambat !== undefined ? req.body.menit_terlambat : cur.menit_terlambat) || 0)
         : 0;
+    const settings = await getSettingsMap();
+    const autoPulang = jam_pulang ? computeCheckoutStatus(jam_pulang, settings.jam_pulang_baku || '16:00') : { status_pulang: null, menit_selisih_pulang: 0 };
+    const status_pulang = !jam_pulang
+      ? null
+      : ['pulang_awal', 'tepat_waktu', 'melebihi_jadwal'].includes(req.body.status_pulang)
+      ? req.body.status_pulang
+      : autoPulang.status_pulang;
+    const menit_selisih_pulang =
+      !jam_pulang || status_pulang === 'tepat_waktu'
+        ? 0
+        : req.body.menit_selisih_pulang !== undefined
+        ? Math.max(0, Number(req.body.menit_selisih_pulang) || 0)
+        : autoPulang.menit_selisih_pulang;
     const catatan = req.body.catatan !== undefined ? sanitizeStr(req.body.catatan, 300) : cur.catatan;
 
     await pool.query(
       `UPDATE absensi_guru
-       SET tanggal = ?, jam_datang = ?, jam_pulang = ?, status_kehadiran = ?, status_kedisiplinan = ?, menit_terlambat = ?, catatan = ?
+       SET tanggal = ?, jam_datang = ?, jam_pulang = ?, status_kehadiran = ?, status_kedisiplinan = ?, menit_terlambat = ?, status_pulang = ?, menit_selisih_pulang = ?, catatan = ?
        WHERE id = ?`,
-      [tanggal, jam_datang, jam_pulang, status_kehadiran, status_kedisiplinan, menit_terlambat, catatan || null, id]
+      [tanggal, jam_datang, jam_pulang, status_kehadiran, status_kedisiplinan, menit_terlambat, status_pulang, menit_selisih_pulang, catatan || null, id]
     );
 
     await writeLog(req.user, 'EDIT_ABSENSI_GURU', `Mengubah absensi guru #${cur.guru_id} tanggal ${tanggal}`);
@@ -3795,12 +3895,15 @@ app.get(
     }
 
     const whereSql = where.join(' AND ');
-    const [[countRow]] = await pool.query(`SELECT COUNT(*) AS total FROM pengeluaran_unit WHERE ${whereSql}`, params);
+    const [[countRow]] = await pool.query(
+      `SELECT COUNT(*) AS total, COALESCE(SUM(nominal), 0) AS total_nominal FROM pengeluaran_unit WHERE ${whereSql}`,
+      params
+    );
     const [rows] = await pool.query(
       `SELECT * FROM pengeluaran_unit WHERE ${whereSql} ORDER BY tanggal DESC, id DESC LIMIT ? OFFSET ?`,
       [...params, limit, offset]
     );
-    sendPaginated(res, rows, countRow.total, page, limit);
+    sendPaginated(res, rows, countRow.total, page, limit, { total_nominal: Number(countRow.total_nominal || 0) });
   })
 );
 
@@ -3823,6 +3926,34 @@ app.post(
       [tanggal, kategori, deskripsi, nominal, req.user.id]
     );
     res.status(201).json({ success: true, message: 'Pengeluaran berhasil dicatat', data: { id: result.insertId } });
+  })
+);
+
+app.put(
+  '/api/pengeluaran/:id',
+  authMiddleware,
+  requireRole('owner', 'admin'),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const [existing] = await pool.query('SELECT * FROM pengeluaran_unit WHERE id = ?', [id]);
+    if (existing.length === 0) {
+      return res.status(404).json({ success: false, message: 'Data pengeluaran tidak ditemukan' });
+    }
+    const cur = existing[0];
+    const tanggal = req.body.tanggal || String(cur.tanggal).slice(0, 10);
+    const kategori = sanitizeStr(req.body.kategori, 100) || cur.kategori;
+    const deskripsi = sanitizeStr(req.body.deskripsi, 255);
+    const nominal = Number(req.body.nominal) || 0;
+
+    if (!deskripsi || nominal <= 0) {
+      return res.status(400).json({ success: false, message: 'Deskripsi dan nominal wajib diisi' });
+    }
+
+    await pool.query(
+      'UPDATE pengeluaran_unit SET tanggal = ?, kategori = ?, deskripsi = ?, nominal = ? WHERE id = ?',
+      [tanggal, kategori, deskripsi, nominal, id]
+    );
+    res.json({ success: true, message: 'Data pengeluaran berhasil diperbarui' });
   })
 );
 
@@ -3856,9 +3987,22 @@ app.get(
       where.push('k.bulan = ? AND k.tahun = ?');
       params.push(Number(req.query.bulan), Number(req.query.tahun));
     }
+    if (req.query.guru_id) {
+      where.push('k.guru_id = ?');
+      params.push(Number(req.query.guru_id));
+    }
     if (req.query.jenis) {
-      where.push('k.jenis = ?');
-      params.push(req.query.jenis);
+      const jenisList = String(req.query.jenis)
+        .split(',')
+        .map((s) => s.trim())
+        .filter((s) => ['bonus', 'pendapatan_tambahan', 'kasbon', 'potongan'].includes(s));
+      if (jenisList.length === 1) {
+        where.push('k.jenis = ?');
+        params.push(jenisList[0]);
+      } else if (jenisList.length > 1) {
+        where.push('k.jenis IN (?)');
+        params.push(jenisList);
+      }
     }
 
     const whereSql = where.join(' AND ');
@@ -3885,12 +4029,15 @@ app.post(
   requireRole('owner', 'admin'),
   asyncHandler(async (req, res) => {
     const guru_id = Number(req.body.guru_id);
-    const bulan = Number(req.body.bulan);
-    const tahun = Number(req.body.tahun);
-    const jenis = ['bonus', 'kasbon', 'potongan'].includes(req.body.jenis) ? req.body.jenis : 'bonus';
+    const tanggal = req.body.tanggal || new Date().toISOString().slice(0, 10);
+    const tParts = String(tanggal).slice(0, 10).split('-').map(Number);
+    const bulan = Number(req.body.bulan) || tParts[1] || new Date().getMonth() + 1;
+    const tahun = Number(req.body.tahun) || tParts[0] || new Date().getFullYear();
+    const jenis = ['bonus', 'pendapatan_tambahan', 'kasbon', 'potongan'].includes(req.body.jenis)
+      ? req.body.jenis
+      : 'pendapatan_tambahan';
     const nominal = Number(req.body.nominal) || 0;
     const keterangan = sanitizeStr(req.body.keterangan, 255);
-    const tanggal = req.body.tanggal || new Date().toISOString().slice(0, 10);
 
     if (!guru_id || !bulan || !tahun || nominal <= 0) {
       return res.status(400).json({ success: false, message: 'Guru, periode, dan nominal wajib diisi' });
@@ -3900,7 +4047,47 @@ app.post(
       'INSERT INTO komponen_gaji (guru_id, bulan, tahun, jenis, nominal, keterangan, tanggal) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [guru_id, bulan, tahun, jenis, nominal, keterangan || null, tanggal]
     );
-    res.status(201).json({ success: true, message: `${jenis.toUpperCase()} berhasil dicatat`, data: { id: result.insertId } });
+    const labelMap = {
+      pendapatan_tambahan: 'Pendapatan tambahan guru',
+      bonus: 'Bonus guru',
+      kasbon: 'Kasbon guru',
+      potongan: 'Potongan guru',
+    };
+    res.status(201).json({ success: true, message: `${labelMap[jenis] || 'Komponen gaji'} berhasil dicatat`, data: { id: result.insertId } });
+  })
+);
+
+app.put(
+  '/api/gaji/komponen/:id',
+  authMiddleware,
+  requireRole('owner', 'admin'),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const [existing] = await pool.query('SELECT * FROM komponen_gaji WHERE id = ?', [id]);
+    if (existing.length === 0) {
+      return res.status(404).json({ success: false, message: 'Data komponen gaji tidak ditemukan' });
+    }
+    const cur = existing[0];
+    const guru_id = req.body.guru_id ? Number(req.body.guru_id) : cur.guru_id;
+    const tanggal = req.body.tanggal || String(cur.tanggal).slice(0, 10);
+    const tParts = String(tanggal).slice(0, 10).split('-').map(Number);
+    const bulan = req.body.bulan ? Number(req.body.bulan) : tParts[1] || cur.bulan;
+    const tahun = req.body.tahun ? Number(req.body.tahun) : tParts[0] || cur.tahun;
+    const jenis = ['bonus', 'pendapatan_tambahan', 'kasbon', 'potongan'].includes(req.body.jenis)
+      ? req.body.jenis
+      : cur.jenis;
+    const nominal = Number(req.body.nominal) || 0;
+    const keterangan = req.body.keterangan !== undefined ? sanitizeStr(req.body.keterangan, 255) : cur.keterangan;
+
+    if (!guru_id || nominal <= 0) {
+      return res.status(400).json({ success: false, message: 'Guru dan nominal wajib diisi' });
+    }
+
+    await pool.query(
+      'UPDATE komponen_gaji SET guru_id = ?, bulan = ?, tahun = ?, jenis = ?, nominal = ?, keterangan = ?, tanggal = ? WHERE id = ?',
+      [guru_id, bulan, tahun, jenis, nominal, keterangan || null, tanggal, id]
+    );
+    res.json({ success: true, message: 'Data komponen / pendapatan tambahan guru diperbarui' });
   })
 );
 
@@ -3937,7 +4124,7 @@ app.get(
       );
       const [[kompRow]] = await pool.query(
         `SELECT
-          COALESCE(SUM(CASE WHEN jenis = 'bonus' THEN nominal ELSE 0 END), 0) AS total_bonus,
+          COALESCE(SUM(CASE WHEN jenis IN ('bonus', 'pendapatan_tambahan') THEN nominal ELSE 0 END), 0) AS total_bonus,
           COALESCE(SUM(CASE WHEN jenis IN ('kasbon','potongan') THEN nominal ELSE 0 END), 0) AS total_kasbon
          FROM komponen_gaji WHERE guru_id = ? AND bulan = ? AND tahun = ?`,
         [g.id, bulan, tahun]
@@ -3950,7 +4137,9 @@ app.get(
       const jumlahUnit = g.skema_gaji === 'harian' ? Number(hadirRow.hari_hadir) : Number(sesiRow.jumlah_pertemuan);
       const tarifUnit = Number(g.tarif_gaji);
       const gajiPokok = jumlahUnit * tarifUnit;
-      const totalBonus = Number(kompRow.total_bonus);
+      const pendapatanTambahanTetap = Number(g.pendapatan_tambahan || 0);
+      const bonusKomponen = Number(kompRow.total_bonus);
+      const totalBonus = pendapatanTambahanTetap + bonusKomponen;
       const totalKasbon = Number(kompRow.total_kasbon);
       const gajiBersih = Math.max(0, gajiPokok + totalBonus - totalKasbon);
 
@@ -3962,6 +4151,9 @@ app.get(
         skema_gaji: g.skema_gaji,
         hari_hadir: Number(hadirRow.hari_hadir),
         jumlah_pertemuan: Number(sesiRow.jumlah_pertemuan),
+        pendapatan_tambahan_tetap: pendapatanTambahanTetap,
+        keterangan_tambahan: g.keterangan_tambahan || '',
+        bonus_komponen: bonusKomponen,
         jumlah_unit: regRows[0] ? Number(regRows[0].jumlah_unit) : jumlahUnit,
         tarif_unit: regRows[0] ? Number(regRows[0].tarif_unit) : tarifUnit,
         gaji_pokok: regRows[0] ? Number(regRows[0].gaji_pokok) : gajiPokok,
