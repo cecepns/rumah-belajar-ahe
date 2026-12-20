@@ -5,8 +5,11 @@ import { Link } from 'react-router-dom';
 import { Layout } from '@/components/Layout';
 import { PageHeader } from '@/components/PageHeader';
 import { FormField, inputClass } from '@/components/FormField';
+import { LocationRadiusMap } from '@/components/LocationRadiusMap';
 import { API_ENDPOINTS } from '@/utils/endpoints';
 import { getErrorMessage, requestGet, requestPut } from '@/utils/request';
+
+const RADIUS_PRESETS = [50, 100, 150, 200, 300, 500];
 
 const PLACEHOLDERS_TAGIHAN = [
   '{nama_siswa}',
@@ -32,6 +35,8 @@ export function PengaturanPage() {
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [locatingGps, setLocatingGps] = useState(false);
+  const [gpsPoint, setGpsPoint] = useState(null);
 
   const loadSettings = useCallback(async () => {
     setLoading(true);
@@ -57,23 +62,47 @@ export function PengaturanPage() {
     loadSettings();
   }, [loadSettings]);
 
-  const handleUseCurrentLocation = () => {
+  const requestDeviceGps = ({ applyToForm }) => {
     if (!navigator.geolocation) {
       toast.error('Browser tidak mendukung GPS');
       return;
     }
+    setLocatingGps(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        setForm((f) => ({
-          ...f,
-          lokasi_lat: String(pos.coords.latitude.toFixed(6)),
-          lokasi_lng: String(pos.coords.longitude.toFixed(6)),
-        }));
-        toast.success('Koordinat GPS saat ini berhasil diambil');
+        const nextLat = pos.coords.latitude;
+        const nextLng = pos.coords.longitude;
+        setGpsPoint({
+          lat: nextLat,
+          lng: nextLng,
+          accuracy: pos.coords.accuracy,
+        });
+        if (applyToForm) {
+          setForm((f) => ({
+            ...f,
+            lokasi_lat: String(nextLat.toFixed(6)),
+            lokasi_lng: String(nextLng.toFixed(6)),
+          }));
+          toast.success(`Koordinat GPS diambil (akurasi ±${Math.round(pos.coords.accuracy)} m). Geser marker bila perlu.`);
+        } else {
+          toast.success('Posisi GPS Anda ditampilkan di peta untuk mengecek radius');
+        }
+        setLocatingGps(false);
       },
-      () => toast.error('Gagal mengambil lokasi GPS. Pastikan izin lokasi aktif.')
+      (err) => {
+        const msg =
+          err?.code === 1
+            ? 'Izin akses lokasi ditolak browser. Aktifkan izin GPS terlebih dahulu.'
+            : 'Gagal mengambil lokasi GPS. Pastikan GPS/lokasi perangkat aktif.';
+        toast.error(msg);
+        setLocatingGps(false);
+      },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
     );
   };
+
+  const handleUseCurrentLocation = () => requestDeviceGps({ applyToForm: true });
+  const handleCheckMyPosition = () => requestDeviceGps({ applyToForm: false });
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -181,19 +210,21 @@ export function PengaturanPage() {
           )}
 
           {tab === 'absensi' && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-slate-800">Titik Koordinat Lokasi Bimbel</h3>
-                <button
-                  type="button"
-                  onClick={handleUseCurrentLocation}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-50 text-sky-700 hover:bg-sky-100 text-xs font-semibold"
-                >
-                  <MapPin className="w-3.5 h-3.5" />
-                  Gunakan Lokasi Saat Ini
-                </button>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="space-y-5">
+              <LocationRadiusMap
+                lat={form.lokasi_lat}
+                lng={form.lokasi_lng}
+                radius={form.radius_meter || 150}
+                gpsPoint={gpsPoint}
+                locating={locatingGps}
+                onUseGps={handleUseCurrentLocation}
+                onCheckMyPosition={handleCheckMyPosition}
+                onChangeLocation={(nextLat, nextLng) =>
+                  setForm((f) => ({ ...f, lokasi_lat: nextLat, lokasi_lng: nextLng }))
+                }
+              />
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-slate-100">
                 <FormField label="Latitude">
                   <input type="text" className={inputClass} value={form.lokasi_lat || ''} onChange={(e) => setForm((f) => ({ ...f, lokasi_lat: e.target.value }))} />
                 </FormField>
@@ -201,7 +232,32 @@ export function PengaturanPage() {
                   <input type="text" className={inputClass} value={form.lokasi_lng || ''} onChange={(e) => setForm((f) => ({ ...f, lokasi_lng: e.target.value }))} />
                 </FormField>
                 <FormField label="Radius Maksimal (Meter)">
-                  <input type="number" className={inputClass} value={form.radius_meter || 150} onChange={(e) => setForm((f) => ({ ...f, radius_meter: e.target.value }))} />
+                  <div className="space-y-2">
+                    <input
+                      type="number"
+                      min={10}
+                      max={5000}
+                      className={inputClass}
+                      value={form.radius_meter || 150}
+                      onChange={(e) => setForm((f) => ({ ...f, radius_meter: e.target.value }))}
+                    />
+                    <div className="flex flex-wrap gap-1.5">
+                      {RADIUS_PRESETS.map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setForm((f) => ({ ...f, radius_meter: String(preset) }))}
+                          className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border transition-colors ${
+                            Number(form.radius_meter || 150) === preset
+                              ? 'bg-[#7C1248] text-white border-[#7C1248]'
+                              : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {preset}m
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </FormField>
                 <FormField label="Jam Masuk Baku">
                   <input type="time" className={inputClass} value={form.jam_masuk_baku || '08:00'} onChange={(e) => setForm((f) => ({ ...f, jam_masuk_baku: e.target.value }))} />
